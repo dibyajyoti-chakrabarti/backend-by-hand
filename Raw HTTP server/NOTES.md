@@ -129,6 +129,12 @@ What if a client keeps sending the header w/o ever sending the `\r\n\r\n` part? 
 
 In case that the request's header exceeds the server's allocated maximum header length, we return a `431 Request Header Fields Too Large`. Once this response is sent, the connection (socket) with the client is immediately terminated.
 
+Suppose the server has a `MAX_HEAD_LENGTH` of `8192` bytes (8 KB), and a client like `nc` sends 20 KB of header data. Once the server reads the first 8 KB, it hits its limit and prepares a `431 Request Header Fields Too Large` response. However, the remaining 12 KB of unread data is still sitting in the server's receive buffer (or actively arriving).
+
+Because unread bytes remain in its receive buffer when the server closes the socket, the server's kernel cannot perform a polite 4-way FIN handshake. Instead, it discards its own unread buffer and sends a `RST` (reset) packet right after the 431 response.
+
+This creates a race condition on the client side: the 431 data arrives in the client's receive buffer, followed immediately by the RST packet. If the RST arrives before nc reads from its buffer, the client's kernel aborts the connection and wipes the unread 431 response. To prevent this, modern servers use a `TCP half-close` (also known as a lingering close): they send the 431, send a FIN on the write side (SHUT_WR), drain the incoming data briefly, and only then close the socket completely.
+
 Once we have parsed the request and extracted the `path` out of the Request Line, we want to send an appropriate response accoding to the path. This is called routing. 
 
 Depending on the path being asked in the Request Line, we decide on what will be inside the `status_line` and `body` of the response. The routing by itself is just a simple if-else and can be seen implemented in `server.py`.

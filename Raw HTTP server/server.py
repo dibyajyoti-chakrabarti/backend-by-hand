@@ -5,6 +5,7 @@ PORT = 8080
 HOST = '0.0.0.0'
 CHUNK_LENGTH = 1024
 HEAD_BOUNDARY = b'\r\n\r\n'
+MAX_HEAD_LENGTH = 8192
 
 # Map the status code with the reason
 # A missing status code will result in a deliberate crash- add it manually later
@@ -38,11 +39,18 @@ def handle_request (client_socket):
     while True:
         # A chunk of raw bytes from the client's TCP receive buffer
         chunk = client_socket.recv(CHUNK_LENGTH)
-        
+
         # In case the client closes the connection early, we'll discard the partial request
         if not chunk:
             return
         request += chunk
+
+        # Deal with the 431 status code use-case
+        curr_head_length = request.find(HEAD_BOUNDARY) if HEAD_BOUNDARY in request else len(request)
+        if curr_head_length > MAX_HEAD_LENGTH:
+            send_response(client_socket, 431, 'Head size exceeds approved Server Cap\r\n')
+            return
+
         # Check if the request has \r\n\r\n
         # Why are we not checking the chunk instead? What if one recv() send only \r\n\r but the next sends \n?
         if HEAD_BOUNDARY in request:
@@ -61,7 +69,7 @@ def handle_request (client_socket):
             # Check the raw bytes instead of the decoded version.
             # Use isdigit() becase int() can allow -ve values and isdigit() correctly identifies only valid values
             if not val.strip().isdigit():
-                send_response(client_socket, 400, 'Invalid Content-Length header value.')
+                send_response(client_socket, 400, 'Invalid Content-Length header value\r\n')
                 return
             content_length = int(val.strip())
 
@@ -91,7 +99,7 @@ def handle_request (client_socket):
             # Remember to use b'<method>' or we won't be able to match the method in the check below.
             allowed_methods = [b'GET']
             if method in allowed_methods:
-                send_response(client_socket, 200, 'Response was sent to Client.\r\n')
+                send_response(client_socket, 200, 'Response was sent to Client\r\n')
             else:
                 send_response(
                     client_socket,
