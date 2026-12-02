@@ -111,6 +111,14 @@ But we want the entire request. Our server can't start processing with only a po
 1. Boundary 1 ends at the first occurance of `\r\n\r\n`. This is where the header part of the request ends.
 2. Now, how much more do we read from here? Read the `Content-Length` header from the head of the request and obey that. If the request doesn't have a `Content-Length` (or a `Transfer-Encoding` header when we cannot say the exact length beforehand) header- it just means that that request doesn't have a body and thus, Boundary 1 will suffice.
 
+Let's do the calculation to show the `Content-Length` will actually be used in such a case. Let's say that `\r\n\r\n` was found at some index in the request. We'll call this the `head_boundary_index`. Now:
+```
+body starts from (A) = head_boundary_index + 4
+bytes of request body already read (B) = request_size - A
+bytes of request body still to be read (C) = content_length - B
+```
+Thus, a second loop over `recv()` will try to extract C bytes.
+
 If `conn.recv()` return `b''`- it means that the client has closed it's side of the socket and has sent the FIN packet. The server needs to immediately do the following to avoid an infinite loop or burning CPU usage:
 
 1. `break` from the `recv()` loop.

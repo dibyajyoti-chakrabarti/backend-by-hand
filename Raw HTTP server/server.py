@@ -35,13 +35,54 @@ s.listen()
 conn, addr = s.accept()
 
 # Read the client request using conn.recv(bytes) and receive upto (not exactly) <bytes> bytes of data from the request TCP stream.
-request=conn.recv(1024)
+# A recv() doesn't guarantee the entire request at once. We'll try to build a recv loop to try to extract the entire request in full.
+# In our case, the chunk length will be 1024 bytes.
+request=b''
+chunk_length = 1024
+
+# This loop is for geating the head section of the request completely.
+while True:
+    # A chunk of raw bytes from the client's TCP receive buffer
+    chunk = conn.recv(chunk_length)
+    # In case the client closes the connection early, we'll try to avoid an infinite loop.
+    if not chunk:
+        break
+    # Append the chunk to the request
+    request += chunk
+    # Check if the request has \r\n\r\n
+    # Why are we not checking the chunk instead? What if one recv() send only \r\n\r but the next sends \n?
+    if b'\r\n\r\n' in request:
+        break
 
 # Now, we'll parse this request to get it's path and send an appropriate response.
 # The parsing logic is already mentioned in NOTES.md
 head, sep, body = request.partition(b'\r\n\r\n')
 lines=head.split(b'\r\n')
 request_line=lines[0].split(b' ')
+
+# Let's try to extract the Content-Length header value
+content_length = 0
+for line in lines:
+    if b'Content-Length' in line:
+        name, sep, val = line.partition(b':')
+        content_length = int(val.strip())
+
+# Now, calculate how much more we need to read from the client's TCP receive buffer.
+# The formula for the below is mentioned in NOTES.md
+head_boundary_index = request.find(b'\r\n\r\n')
+body_start_index = head_boundary_index + 4
+body_read = len(request) -  body_start_index
+body_remaining = content_length - body_read
+
+# Now a second loop to make sure that the server receives the complete request body from the client.
+# Remember that a recv(n) gives only upto n bytes of raw bytes from TCP receive buffer. The key word is 'up-to' and not 'exactly'. Thus, we can't just hard code how many times we want to loop.
+# If we try to fetch chunk_length bytes of data every time, we risk mixing in bytes of next request as well. Look at the fix below.
+while body_remaining > 0:
+    chunk = conn.recv(min(chunk_length, body_remaining))
+    if not chunk:
+        break
+    body_remaining -= len(chunk)
+    request += chunk
 
 # For now, a malformed request is any request that doesn't agree with our parsing logic. Actual parsers are way more complicated.
 # We will use 'printf 'GARBAGE\r\n\r\n' | nc localhost 8080' for testing.
