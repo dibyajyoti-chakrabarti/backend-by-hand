@@ -17,19 +17,20 @@ STATUS_REASON = {
     431 : 'Request Header Fields Too Large'
 }
 
-# response_body is in str.
-def send_response (client_socket, status_code, response_body = '', headers = None):
+# response_body is in bytes.
+def send_response (client_socket, status_code, response_body = b'', headers = None):
     # In case that the headers were never passed
     # Create a shallow copy if something is passed in headers; else get a new empty dict()
     # This is so that the caller's dict isn't modified
     headers = dict(headers) if headers else dict()
-    headers['Content-Length'] = len(response_body.encode('utf-8'))
+    headers['Content-Length'] = len(response_body)
     status_line = f'HTTP/1.1 {status_code} {STATUS_REASON[status_code]}'
     header_lines = ''.join(f'{k}: {v}\r\n' for k, v in headers.items())
 
     # final response to be sent to client by server
-    response = f'{status_line}\r\n{header_lines}\r\n{response_body}'
-    client_socket.sendall(response.encode('utf-8'))
+    # keep the body separate because it's already in bytes
+    response_head = f'{status_line}\r\n{header_lines}\r\n'
+    client_socket.sendall(response_head.encode('utf-8') + response_body)
 
 # Function to handle a request and send an appropriate response when there is an active connection b/w a client and our server. 
 def handle_request (client_socket):
@@ -48,7 +49,7 @@ def handle_request (client_socket):
         # Deal with the 431 status code use-case
         curr_head_length = request.find(HEAD_BOUNDARY) if HEAD_BOUNDARY in request else len(request)
         if curr_head_length > MAX_HEAD_LENGTH:
-            send_response(client_socket, 431, 'Head size exceeds approved Server Cap\r\n')
+            send_response(client_socket, 431, b'Head size exceeds approved Server Cap\r\n')
             return
 
         # Check if the request has \r\n\r\n
@@ -69,7 +70,7 @@ def handle_request (client_socket):
             # Check the raw bytes instead of the decoded version.
             # Use isdigit() becase int() can allow -ve values and isdigit() correctly identifies only valid values
             if not val.strip().isdigit():
-                send_response(client_socket, 400, 'Invalid Content-Length header value\r\n')
+                send_response(client_socket, 400, b'Invalid Content-Length header value\r\n')
                 return
             content_length = int(val.strip())
 
@@ -90,27 +91,46 @@ def handle_request (client_socket):
 
     # Handle malformed requests. If not malformed, its a valid request.
     if len(request_line)!=3:
-        send_response(client_socket, 400, 'Malformed Request\r\n')
+        send_response(client_socket, 400, b'Malformed Request\r\n')
     else:
         method, path, ver = request_line[0], request_line[1], request_line[2]
         # Route using resource path
         # Routing is first done by finding if the resource exists and then by checking the allowed methods on that resource
-        if path==b'/hello':
+
+        # /hello resource
+        if path == b'/hello':
             # Remember to use b'<method>' or we won't be able to match the method in the check below.
             allowed_methods = [b'GET']
             if method in allowed_methods:
-                send_response(client_socket, 200, 'Response was sent to Client\r\n')
+                send_response(client_socket, 200, b'Response was sent to Client\r\n')
             else:
                 send_response(
                     client_socket,
                     405,
-                    'This method is not allowed on /hello path\r\n',
+                    b'This method is not allowed on /hello path\r\n',
                     {
                         'Allow' : ', '.join(m.decode('ascii') for m in allowed_methods)
                     }
                 )
+
+
+        # /echo resource
+        elif path == b'/echo':
+            allowed_methods = [b'POST']
+            if method in allowed_methods:
+                send_response(client_socket, 200, request[body_start_index:body_start_index + content_length])
+            else:
+                send_response(
+                    client_socket,
+                    405,
+                    b'This method is not allowed on /echo path\r\n',
+                    {
+                        'Allow' : ', '.join(m.decode('ascii') for m in allowed_methods)
+                    }
+                )
+
         else:
-            send_response(client_socket, 404, 'This content cannot be found\r\n')
+            send_response(client_socket, 404, b'This content cannot be found\r\n')
 
 def main ():
     # Linux Kernel creates a socket
