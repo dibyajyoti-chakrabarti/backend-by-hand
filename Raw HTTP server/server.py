@@ -103,10 +103,6 @@ def handle_request (client_socket):
         else:
             send_response(client_socket, 404, 'This content cannot be found\r\n')
 
-    # Close the 1:1 client-server socket since required communication is done
-    client_socket.close()
-    print("Connection closed from Server side.")
-
 def main ():
     # Linux Kernel creates a socket
     # AF_INET = IPv4, SOCK_STREAM = TCP
@@ -126,6 +122,10 @@ def main ():
 
     # Understand and handle the request from the client
     handle_request(conn)
+    
+    # Close the 1:1 client-server socket since required communication is done
+    conn.close()
+    print("Connection closed from Server side.")
 
 if __name__ == '__main__':
     main()
