@@ -1,6 +1,4 @@
 import socket
-# Unused, used only to show how to keep a socket alive
-import time
 
 # Constants for server.py
 PORT = 8080
@@ -9,6 +7,7 @@ CHUNK_LENGTH = 1024
 HEAD_BOUNDARY = b'\r\n\r\n'
 
 # Map the status code with the reason
+# A missing status code will result in a deliberate crash- add it manually later
 STATUS_REASON = {
     200 : 'OK',
     400 : 'Bad Request',
@@ -21,6 +20,7 @@ STATUS_REASON = {
 def send_response (client_socket, status_code, response_body = '', headers = None):
     # In case that the headers were never passed
     # Create a shallow copy if something is passed in headers; else get a new empty dict()
+    # This is so that the caller's dict isn't modified
     headers = dict(headers) if headers else dict()
     headers['Content-Length'] = len(response_body.encode('utf-8'))
     status_line = f'HTTP/1.1 {status_code} {STATUS_REASON[status_code]}'
@@ -30,7 +30,7 @@ def send_response (client_socket, status_code, response_body = '', headers = Non
     response = f'{status_line}\r\n{header_lines}\r\n{response_body}'
     client_socket.sendall(response.encode('utf-8'))
 
-# Function to handle every 1:1 connection b/w a client and a server
+# Function to handle a request and send an appropriate response when there is an active connection b/w a client and our server. 
 def handle_request (client_socket):
     request=b''
 
@@ -41,7 +41,6 @@ def handle_request (client_socket):
         # In case the client closes the connection early, we'll try to avoid an infinite loop.
         if not chunk:
             break
-        # Append the chunk to the request
         request += chunk
         # Check if the request has \r\n\r\n
         # Why are we not checking the chunk instead? What if one recv() send only \r\n\r but the next sends \n?
@@ -58,7 +57,8 @@ def handle_request (client_socket):
     for line in lines:
         if b'Content-Length' in line:
             name, sep, val = line.partition(b':')
-            # Check the raw chunk instead of the decoded version.
+            # Check the raw bytes instead of the decoded version.
+            # Use isdigit() becase int() can allow -ve values and isdigit() correctly identifies only valid values
             if not val.strip().isdigit():
                 send_response(client_socket, 400, 'Invalid Content-Length header value.')
                 return
@@ -72,18 +72,20 @@ def handle_request (client_socket):
 
     # Get the rest of the request body.
     while body_remaining > 0:
+        # To not risk taking bytes of next request, take the smaller value
         chunk = client_socket.recv(min(CHUNK_LENGTH, body_remaining))
         if not chunk:
             break
         body_remaining -= len(chunk)
         request += chunk
 
-    # Handle malformed requests (Otherwise valid!)
+    # Handle malformed requests. If not malformed, its a valid request.
     if len(request_line)!=3:
         send_response(client_socket, 400, 'Malformed Request\r\n')
     else:
         method, path, ver = request_line[0], request_line[1], request_line[2]
         # Route using resource path
+        # Routing is first done by finding if the resource exists and then by checking the allowed methods on that resource
         if path==b'/hello':
             # Remember to use b'<method>' or we won't be able to match the method in the check below.
             allowed_methods = [b'GET']
@@ -113,13 +115,13 @@ def main ():
     # Read up on TIME_WAIT in NOTES.md
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
-    # Bind socket to a physical port
+    # Bind socket to a network port
     s.bind((HOST, PORT))
 
     # Socket listens to traffic on port assigned
     s.listen()
 
-    # Accept traffic from a client
+    # Dequeue the next established client connection
     conn, addr = s.accept()
 
     # Understand and handle the request from the client
