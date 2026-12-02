@@ -2,6 +2,12 @@ import socket
 # Unused, used only to show how to keep a socket alive
 import time
 
+# Constants for server.py
+PORT = 8080
+HOST = '0.0.0.0'
+CHUNK_LENGTH = 1024
+HEAD_BOUNDARY = b'\r\n\r\n'
+
 # Documentation to refer to: https://docs.python.org/3/library/socket.html#socket-families
 # Note that the documentation mentioned above is quite detailed and as such, I'll be using Gemini as an external assistant to skim past the content
 # We're trying to open a socket here: a socket is a program's phone line to the network
@@ -18,7 +24,7 @@ s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 # Now bind the socket to a port
 # 0.0.0.0 is a wildcard for "Accept all incoming traffic"; you could also use 127.0.0.1 for your own machine
 # <socket>.bind() takes one argument so pass the IP and the port in one tuple
-s.bind(('0.0.0.0', 8080))
+s.bind((HOST, PORT))
 
 # Now that we have bound a port to the socket, let's allow the socket to listen to incoming traffic using the listen() method
 # listen() flips a switch on the Linux OS kernel to passively listen to requests coming on port 8080
@@ -38,12 +44,11 @@ conn, addr = s.accept()
 # A recv() doesn't guarantee the entire request at once. We'll try to build a recv loop to try to extract the entire request in full.
 # In our case, the chunk length will be 1024 bytes.
 request=b''
-chunk_length = 1024
 
 # This loop is for geating the head section of the request completely.
 while True:
     # A chunk of raw bytes from the client's TCP receive buffer
-    chunk = conn.recv(chunk_length)
+    chunk = conn.recv(CHUNK_LENGTH)
     # In case the client closes the connection early, we'll try to avoid an infinite loop.
     if not chunk:
         break
@@ -51,12 +56,12 @@ while True:
     request += chunk
     # Check if the request has \r\n\r\n
     # Why are we not checking the chunk instead? What if one recv() send only \r\n\r but the next sends \n?
-    if b'\r\n\r\n' in request:
+    if HEAD_BOUNDARY in request:
         break
 
 # Now, we'll parse this request to get it's path and send an appropriate response.
 # The parsing logic is already mentioned in NOTES.md
-head, sep, body = request.partition(b'\r\n\r\n')
+head, sep, body = request.partition(HEAD_BOUNDARY)
 lines=head.split(b'\r\n')
 request_line=lines[0].split(b' ')
 
@@ -69,7 +74,7 @@ for line in lines:
 
 # Now, calculate how much more we need to read from the client's TCP receive buffer.
 # The formula for the below is mentioned in NOTES.md
-head_boundary_index = request.find(b'\r\n\r\n')
+head_boundary_index = request.find(HEAD_BOUNDARY)
 body_start_index = head_boundary_index + 4
 body_read = len(request) -  body_start_index
 body_remaining = content_length - body_read
@@ -78,7 +83,7 @@ body_remaining = content_length - body_read
 # Remember that a recv(n) gives only upto n bytes of raw bytes from TCP receive buffer. The key word is 'up-to' and not 'exactly'. Thus, we can't just hard code how many times we want to loop.
 # If we try to fetch chunk_length bytes of data every time, we risk mixing in bytes of next request as well. Look at the fix below.
 while body_remaining > 0:
-    chunk = conn.recv(min(chunk_length, body_remaining))
+    chunk = conn.recv(min(CHUNK_LENGTH, body_remaining))
     if not chunk:
         break
     body_remaining -= len(chunk)
