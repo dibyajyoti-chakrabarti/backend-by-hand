@@ -121,7 +121,7 @@ Thus, a second loop over `recv()` will try to extract C bytes.
 
 If `conn.recv()` return `b''`- it means that the client has closed it's side of the socket and has sent the FIN packet. The server needs to immediately do the following to avoid an infinite loop or burning CPU usage:
 
-1. `break` from the `recv()` loop.
+1. `break` from the `recv()` loop. In our code, we do a `return` to stop handling the request and send no response back to client.
 2. Close the server side of the socket.
 3. Discard any incomplete/ partial requests being parsed.
 

@@ -38,9 +38,10 @@ def handle_request (client_socket):
     while True:
         # A chunk of raw bytes from the client's TCP receive buffer
         chunk = client_socket.recv(CHUNK_LENGTH)
-        # In case the client closes the connection early, we'll try to avoid an infinite loop.
+        
+        # In case the client closes the connection early, we'll discard the partial request
         if not chunk:
-            break
+            return
         request += chunk
         # Check if the request has \r\n\r\n
         # Why are we not checking the chunk instead? What if one recv() send only \r\n\r but the next sends \n?
@@ -75,7 +76,7 @@ def handle_request (client_socket):
         # To not risk taking bytes of next request, take the smaller value
         chunk = client_socket.recv(min(CHUNK_LENGTH, body_remaining))
         if not chunk:
-            break
+            return
         body_remaining -= len(chunk)
         request += chunk
 
@@ -122,7 +123,7 @@ def main ():
 
     # Understand and handle the request from the client
     handle_request(conn)
-    
+
     # Close the 1:1 client-server socket since required communication is done
     conn.close()
     print("Connection closed from Server side.")
