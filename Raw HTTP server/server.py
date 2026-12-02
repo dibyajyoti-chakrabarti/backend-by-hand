@@ -8,6 +8,28 @@ HOST = '0.0.0.0'
 CHUNK_LENGTH = 1024
 HEAD_BOUNDARY = b'\r\n\r\n'
 
+# Map the status code with the reason
+STATUS_REASON = {
+    200 : 'OK',
+    400 : 'Bad Request',
+    404 : 'Not Found',
+    405 : 'Method Not Allowed',
+    431 : 'Request Header Fields Too Large'
+}
+
+# response_body is in str.
+def send_response (client_socket, status_code, response_body = '', headers = None):
+    # In case that the headers were never passed
+    # Create a shallow copy if something is passed in headers; else get a new empty dict()
+    headers = dict(headers) if headers else dict()
+    headers['Content-Length'] = len(response_body.encode('utf-8'))
+    status_line = f'HTTP/1.1 {status_code} {STATUS_REASON[status_code]}'
+    header_lines = ''.join(f'{k}: {v}\r\n' for k, v in headers.items())
+
+    # final response to be sent to client by server
+    response = f'{status_line}\r\n{header_lines}\r\n{response_body}'
+    client_socket.sendall(response.encode('utf-8'))
+
 # Documentation to refer to: https://docs.python.org/3/library/socket.html#socket-families
 # Note that the documentation mentioned above is quite detailed and as such, I'll be using Gemini as an external assistant to skim past the content
 # We're trying to open a socket here: a socket is a program's phone line to the network
@@ -94,28 +116,27 @@ while body_remaining > 0:
 # Please note that the entire 'HTTP/1.1 200 OK' is the status line.
 # When routing requests, resource existence always takes precedence over method validation. So first check if the path exists, and then the supported methods.
 
-allow_header = ''
 if len(request_line)!=3:
-    status_line = 'HTTP/1.1 400 Bad Request'
-    response_body = 'Malformed Request\r\n'
+    send_response(conn, 400, 'Malformed Request\r\n')
 else:
     method, path, ver = request_line[0], request_line[1], request_line[2]
     if path==b'/hello':
         # Remember to use b'<method>' or we won't be able to match the method in the check below.
         allowed_methods = [b'GET']
         if method in allowed_methods:
-            status_line = 'HTTP/1.1 200 OK'
-            response_body = 'Body of the response\r\n'
+            send_response(conn, 200, 'Response was sent to Client.\r\n')
         else:
-            status_line = 'HTTP/1.1 405 Method Not Allowed'
-            # Create the allow_header dynamically according to the allowed_methods list
-            allow_header = f'Allow: {', '.join(m.decode('ascii') for m in allowed_methods)}\r\n'
-            response_body = 'This method is not allowed on /hello path\r\n'
+            send_response(
+                conn,
+                405,
+                'This method is not allowed on /hello path\r\n',
+                {
+                    'Allow' : ', '.join(m.decode('ascii') for m in allowed_methods)
+                }
+            )
     else:
-        status_line = 'HTTP/1.1 404 Not Found'
-        response_body = 'This content cannot be found\r\n'
+        send_response(conn, 404, 'This content cannot be found\r\n')
 
-response = f'{status_line}\r\nContent-Length: {len(response_body.encode('utf-8'))}\r\n{allow_header}\r\n{response_body}'
 # Finally, send a syntax-strict HTTP response to the client and then close the connection.
 # "200 OK" belongs to status line and is not part of the body.
 # Content-Length is part of the header.
@@ -124,7 +145,6 @@ response = f'{status_line}\r\nContent-Length: {len(response_body.encode('utf-8')
 # Content-Length is measured over the bytes version of the response body, not the str version.
 # Read up NOTES.md for understanding the point of headers in a HTTP response. The b'..' is for 'bytes'.
 # We're using utf-8 (Unicode transformation format) to convert the str into bytes for TCP stream
-conn.sendall(response.encode('utf-8'))
 conn.close()
 print("Connection closed from Server side.")
 

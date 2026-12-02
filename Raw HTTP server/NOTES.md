@@ -176,3 +176,18 @@ printf 'DELETE /hello HTTP/1.1\r\n\r\n' | nc localhost 8080
 printf 'GET /hello HTTP/1.1\r\n\r\n' | nc localhost 8080
 printf 'DELETE /nope HTTP/1.1\r\n\r\n' | nc localhost 8080
 ```
+You might see that sending a response each time is time-consuming and annoying. At this point, it's wise that we create a generic function that can send a response for any required status code. See the usage in `server.py`.
+```
+# response_body is in str.
+def send_response (client_socket, status_code, response_body = '', headers = None):
+    # In case that the headers were never passed
+    # Create a shallow copy if something is passed in headers; else get a new empty dict()
+    headers = dict(headers) if headers else dict()
+    headers['Content-Length'] = len(response_body.encode('utf-8'))
+    status_line = f'HTTP/1.1 {status_code} {STATUS_REASON[status_code]}'
+    header_lines = ''.join(f'{k}: {v}\r\n' for k, v in headers.items())
+
+    # final response to be sent to client by server
+    response = f'{status_line}\r\n{header_lines}\r\n{response_body}'
+    client_socket.sendall(response.encode('utf-8'))
+```
