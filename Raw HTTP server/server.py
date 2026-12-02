@@ -92,6 +92,9 @@ content_length = 0
 for line in lines:
     if b'Content-Length' in line:
         name, sep, val = line.partition(b':')
+        # Check the raw chunk instead of the decoded version.
+        if not val.strip().isdigit():
+            send_response(conn, 400, 'Invalid Content-Length header value.')
         content_length = int(val.strip())
 
 # Now, calculate how much more we need to read from the client's TCP receive buffer.
