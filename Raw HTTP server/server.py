@@ -32,7 +32,7 @@ def send_response (client_socket, status_code, response_body = b'', headers = No
     response_head = f'{status_line}\r\n{header_lines}\r\n'
     client_socket.sendall(response_head.encode('utf-8') + response_body)
 
-# Function to handle a request and send an appropriate response when there is an active connection b/w a client and our server. 
+# Function to handle a request and send an appropriate response
 def handle_request (client_socket):
     request=b''
 
@@ -132,6 +132,16 @@ def handle_request (client_socket):
         else:
             send_response(client_socket, 404, b'This content cannot be found\r\n')
 
+# Function to handle a 1:1 client-server connection
+def handle_connection(client_socket):
+    try:
+        # Understand and handle the request from the client
+        handle_request(client_socket)
+    finally:
+        # Close the 1:1 client-server socket regardless
+        client_socket.close()
+        print("Connection closed from Server side.")
+
 def main ():
     # Linux Kernel creates a socket
     # AF_INET = IPv4, SOCK_STREAM = TCP
@@ -146,15 +156,11 @@ def main ():
     # Socket listens to traffic on port assigned
     s.listen()
 
-    # Dequeue the next established client connection
-    conn, addr = s.accept()
-
-    # Understand and handle the request from the client
-    handle_request(conn)
-
-    # Close the 1:1 client-server socket since required communication is done
-    conn.close()
-    print("Connection closed from Server side.")
+    # Handle multiple clients
+    while True:
+        # Dequeue the next established client connection
+        conn, addr = s.accept()
+        handle_connection(conn)
 
 if __name__ == '__main__':
     main()

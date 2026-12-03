@@ -197,3 +197,9 @@ def send_response (client_socket, status_code, response_body = '', headers = Non
     response = f'{status_line}\r\n{header_lines}\r\n{response_body}'
     client_socket.sendall(response.encode('utf-8'))
 ```
+Our server needs to take multiple clients at a time. It cannot just shut down after serving one client. We first notice that our `main()` socket code has 2 distinct parts.
+
+1. Code that handles the server connection.
+2. Code that handles a single 1:1 client connection to our server.
+
+We just need to create a modular function for (2) and run it in a `while` loop.
