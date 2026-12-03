@@ -9,7 +9,7 @@ HEAD_BOUNDARY = b'\r\n\r\n'
 MAX_HEAD_LENGTH = 8192
 
 # Map the status code with the reason
-# A missing status code will result in a deliberate crash- add it manually later
+# A missing status code will cleanly be handled by the try-except block in handle_connection(). It will either send a 500 or state the reason for not being able to send a response.
 STATUS_REASON = {
     200 : 'OK',
     400 : 'Bad Request',
@@ -141,16 +141,17 @@ def handle_connection(client_socket):
         handle_request(client_socket)
     
     # A bad connection shouldn't stop the server
-    except Exception as e:
-        print(f'There was an issue with this connection: {e}')
+    except Exception as handler_error:
+        print(f'There was an issue with this connection: {handler_error}')
         # Show the traceback of the error- root cause analysis
         traceback.print_exc()
         # Try sending a 500 Internal Server Error back to the client- best effort
         try:
-            send_response(client_socket, 500, b'The TCP Connection is fine, but the server could not process the request\r\n')
+            send_response(client_socket, 500, b'The server could not process your request for some reason\r\n')
         # If the pipe or connection is fundamentally broken, we can't send a response
-        except:
-            pass
+        except Exception as send_error:
+            print(f'A Response could not be sent to the client: {send_error}')
+            traceback.print_exc()
 
     # Close the 1:1 client-server socket regardless
     finally:
