@@ -1,4 +1,5 @@
 import socket
+import traceback
 
 # Constants for server.py
 PORT = 8080
@@ -14,7 +15,8 @@ STATUS_REASON = {
     400 : 'Bad Request',
     404 : 'Not Found',
     405 : 'Method Not Allowed',
-    431 : 'Request Header Fields Too Large'
+    431 : 'Request Header Fields Too Large',
+    500 : 'Internal Server Error'
 }
 
 # response_body is in bytes.
@@ -137,8 +139,21 @@ def handle_connection(client_socket):
     try:
         # Understand and handle the request from the client
         handle_request(client_socket)
+    
+    # A bad connection shouldn't stop the server
+    except Exception as e:
+        print(f'There was an issue with this connection: {e}')
+        # Show the traceback of the error- root cause analysis
+        traceback.print_exc()
+        # Try sending a 500 Internal Server Error back to the client- best effort
+        try:
+            send_response(client_socket, 500, b'The TCP Connection is fine, but the server could not process the request\r\n')
+        # If the pipe or connection is fundamentally broken, we can't send a response
+        except:
+            pass
+
+    # Close the 1:1 client-server socket regardless
     finally:
-        # Close the 1:1 client-server socket regardless
         client_socket.close()
         print("Connection closed from Server side.")
 
