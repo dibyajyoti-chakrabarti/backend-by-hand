@@ -203,3 +203,9 @@ Our server needs to take multiple clients at a time. It cannot just shut down af
 2. Code that handles a single 1:1 client connection to our server.
 
 We just need to create a modular function for (2) and run it in a `while` loop.
+
+A primitive server without threading can have the following analogy- It's just a bank teller who serves a queue of customers- one at a time. If the customer at the front is not served- the next customer in the queue never reaches the bank teller. We need a mechanism in which all customers can be dealt with at the same time such that even if one customer is slow or freezes, we don't have to wait on the others.
+
+Thus, we'll be introducing `Threading` such that on every dequeue of connectiong using `accept()`, we assign the connection a fresh new thread (version of the server) and the main()'s `while` loop acts as a receptionist.
+
+When a thread is marked as `daemon = True`, it means that the tread is treated as expendable. The moment the main thread exits, all daemon threads are closed w/o waiting for them. Thus, a Ctrl+C on the server stops the server even if a thread was previously hanging.

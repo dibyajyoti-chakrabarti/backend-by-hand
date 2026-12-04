@@ -1,5 +1,6 @@
 import socket
 import traceback
+import threading
 
 # Constants for server.py
 PORT = 8080
@@ -135,7 +136,7 @@ def handle_request (client_socket):
             send_response(client_socket, 404, b'This content cannot be found\r\n')
 
 # Function to handle a 1:1 client-server connection
-def handle_connection(client_socket):
+def handle_connection(client_socket, client_addr):
     try:
         # Understand and handle the request from the client
         handle_request(client_socket)
@@ -156,7 +157,7 @@ def handle_connection(client_socket):
     # Close the 1:1 client-server socket regardless
     finally:
         client_socket.close()
-        print("Connection closed from Server side.")
+        print(f'Closed socket connection with {client_addr}')
 
 def main ():
     # Linux Kernel creates a socket
@@ -172,11 +173,22 @@ def main ():
     # Socket listens to traffic on port assigned
     s.listen()
 
-    # Handle multiple clients
+    # Handle multiple clients at the same time using Threading
     while True:
         # Dequeue the next established client connection
         conn, addr = s.accept()
-        handle_connection(conn)
+        print(f'Accepted connection from {addr}')
+
+        # Introduce threading by targetting handle_connection
+        # The daemon arguments: python treats the thread as expendible
+        client_thread = threading.Thread(
+            target = handle_connection,
+            args = (conn, addr, ),
+            daemon = True
+        )
+
+        # start() the thread, don't run() it- the kernel magic exists only in start() as it assigns a fresh OS thread
+        client_thread.start()
 
 if __name__ == '__main__':
     main()
