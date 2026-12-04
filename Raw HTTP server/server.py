@@ -31,6 +31,7 @@ def send_response (client_socket, status_code, response_body = b'', headers = No
     # This is so that the caller's dict isn't modified
     headers = dict(headers) if headers else dict()
     headers['Content-Length'] = len(response_body)
+    headers['Connection'] = 'close'
     status_line = f'HTTP/1.1 {status_code} {STATUS_REASON[status_code]}'
     header_lines = ''.join(f'{k}: {v}\r\n' for k, v in headers.items())
 
@@ -179,10 +180,7 @@ def handle_connection(client_socket, client_addr):
             send_response(
                 client_socket,
                 408,
-                b'Client connection timed out due to inactivity\r\n',
-                {
-                    'Connection' : 'close'
-                }
+                b'Client connection timed out due to inactivity\r\n'
             )
         except Exception as send_408_error:
             print(f'A Response could not be sent to the client: {send_408_error}')

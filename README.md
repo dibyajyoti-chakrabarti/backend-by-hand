@@ -37,7 +37,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 2. ✅ Send a hand-built HTTP response with a correct `Content-Length`; set `SO_REUSEADDR` for instant restarts.
 3. ✅ Parse the request line and route by path: 200, 404, 400 for a malformed request line, 405 with an `Allow` header.
 4. ✅ Read the full request: `recv()` loop until `\r\n\r\n`, then read `Content-Length` body bytes; handle `recv()` returning `b''`; cap header size (431); add a POST path that uses the body.
-5. ⬜ Serve forever and handle multiple clients: `Connection: close`, then threads.
+5. ✅ Serve forever and handle multiple clients: a thread per connection, idle and total request timeouts (408), 500 on unexpected errors, `Connection: close` on every response.
 6. ⬜ Optional: compare with `http.server`, then uvicorn and ASGI, as the bridge to component 1.
 
 ### 1. CRUD API (in-memory)
