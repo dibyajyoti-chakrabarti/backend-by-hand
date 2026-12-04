@@ -209,3 +209,18 @@ A primitive server without threading can have the following analogy- It's just a
 Thus, we'll be introducing `Threading` such that on every dequeue of connectiong using `accept()`, we assign the connection a fresh new thread (version of the server) and the main()'s `while` loop acts as a receptionist.
 
 When a thread is marked as `daemon = True`, it means that the tread is treated as expendable. The moment the main thread exits, all daemon threads are closed w/o waiting for them. Thus, a Ctrl+C on the server stops the server even if a thread was previously hanging.
+
+The trade-off with `daemon = True` is abrupt termination: when the main thread exits on Ctrl+C, daemon threads are killed mid-execution without running except or finally blocks, dropping any in-flight requests—the price paid for instant shutdown.
+
+Ok, so a hanging thread doesn't hamper the rest of the threads. But threads by themselves consume thread memory. What if an attacker sends thousands of requests and each request is sent as slow as possible. 
+
+The OS kernel handles the TCP 3-way handshake and places completed connections into the socket's accept queue. The `threading.Thread` in your code decides to create a thread per connection and asks the kernel to allocate OS resources- but since every request is sent as slow as possible- it exhausts the server's worker threads, RAM, and OS file descriptors until legitimate clients can no longer connect. This is called a `Slowloris Attack`. As you can probbaly see, this is a Denial of Serivice (DoS) attack.
+
+To deal with attack, modern servers implement 2 timeout mechanisms:
+
+1. `Per-Operation Idle Timeout`: The maximum time the server will wait for a blocking socket operation like `recv()` or `sendall()` implemented using the `settimeout(IDLE_TIMEOUT)` method of the client's socket object. This avoids completely silent connections where the client sends 0 bytes of request or stalls mid-stream. This alone is not enough. What if the bad actor sends 1 byte of request every `IDLE_TIMEOUT-1` seconds? This is a genuine loophole.
+2. `Total Request Deadline` : Total time given to the client to completely send a HTTP request to the server. This stops the above stated `Slow-Drip` attack.
+
+In both cases, you send back a `408 Request Timeout` response to the client. The response should have the `Connection: close` header to let the client know that the connection is about to be closed by the server. The header travels to the client while the socket is still open.
+
+Before each `recv()` call, compute `remaining = deadline - time.monotonic()` and guard with `if remaining <= 0: raise TimeoutError()` before passing `min(IDLE_TIMEOUT, remaining)` to `client_socket.settimeout()`. This guard is essential because Python's `settimeout(0)` (or `0.0`) does not wait zero seconds and raise `TimeoutError`—it is an exact alias for `setblocking(False)`, switching the socket into non-blocking mode where an empty buffer immediately raises `BlockingIOError` (`Resource temporarily unavailable`), while negative values raise `ValueError`. Without that pre-check, an expired deadline would bypass `except TimeoutError:` and fall into the generic `except Exception:` block, returning a `500 Internal Server Error` instead of the intended `408 Request Timeout`.

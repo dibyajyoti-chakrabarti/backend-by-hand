@@ -1,6 +1,7 @@
 import socket
 import traceback
 import threading
+import time
 
 # Constants for server.py
 PORT = 8080
@@ -8,6 +9,8 @@ HOST = '0.0.0.0'
 CHUNK_LENGTH = 1024
 HEAD_BOUNDARY = b'\r\n\r\n'
 MAX_HEAD_LENGTH = 8192
+IDLE_TIMEOUT = 10.0
+MAX_REQUEST_TIME = 30.0
 
 # Map the status code with the reason
 # A missing status code will cleanly be handled by the try-except block in handle_connection(). It will either send a 500 or state the reason for not being able to send a response.
@@ -15,6 +18,7 @@ STATUS_REASON = {
     200 : 'OK',
     400 : 'Bad Request',
     404 : 'Not Found',
+    408 : 'Request Timeout',
     405 : 'Method Not Allowed',
     431 : 'Request Header Fields Too Large',
     500 : 'Internal Server Error'
@@ -35,14 +39,32 @@ def send_response (client_socket, status_code, response_body = b'', headers = No
     response_head = f'{status_line}\r\n{header_lines}\r\n'
     client_socket.sendall(response_head.encode('utf-8') + response_body)
 
+# Helper function to recv with a deadline
+def recv_with_deadline(client_socket, start_time, curr_time, max_bytes):
+    time_used = curr_time-start_time
+
+    # We cannot do: time_used > MAX_REQUEST_TIME- then, there will be settimeout(0) at some point
+    # Read up on why settimeout(0) is not good in NOTES.md
+    if time_used >= MAX_REQUEST_TIME:
+        raise TimeoutError('Total Request Deadline Exceeded')
+
+    # Near the end, the remaining time wins and keeps shrinking
+    client_socket.settimeout(min(IDLE_TIMEOUT, MAX_REQUEST_TIME-time_used))
+
+    return client_socket.recv(max_bytes)
+    
 # Function to handle a request and send an appropriate response
 def handle_request (client_socket):
+    start_time = time.monotonic()
     request=b''
 
     # Get head section of a request completely.
     while True:
+        # Measure how much of the deadline was consumed and calculate the timeout
+        curr_time = time.monotonic()
+
         # A chunk of raw bytes from the client's TCP receive buffer
-        chunk = client_socket.recv(CHUNK_LENGTH)
+        chunk = recv_with_deadline(client_socket, start_time, curr_time, CHUNK_LENGTH)
 
         # In case the client closes the connection early, we'll discard the partial request
         if not chunk:
@@ -85,13 +107,18 @@ def handle_request (client_socket):
 
     # Get the rest of the request body.
     while body_remaining > 0:
+        # Measure how much of the deadline was consumed and calculate the timeout
+        curr_time = time.monotonic()
+
         # To not risk taking bytes of next request, take the smaller value
-        chunk = client_socket.recv(min(CHUNK_LENGTH, body_remaining))
+        chunk = recv_with_deadline(client_socket, start_time, curr_time, min(CHUNK_LENGTH, body_remaining))
         if not chunk:
             return
         body_remaining -= len(chunk)
         request += chunk
 
+    # Reset the timeout after the body of the request was received to give enough time to send back a response
+    client_socket.settimeout(IDLE_TIMEOUT)
     # Handle malformed requests. If not malformed, its a valid request.
     if len(request_line)!=3:
         send_response(client_socket, 400, b'Malformed Request\r\n')
@@ -138,9 +165,29 @@ def handle_request (client_socket):
 # Function to handle a 1:1 client-server connection
 def handle_connection(client_socket, client_addr):
     try:
+        # Close the connection if an operation takes longer than IDLE_TIMEOUT
+        # Still ensures sendall() cannot hang indefinitely
+        client_socket.settimeout(IDLE_TIMEOUT)
+
         # Understand and handle the request from the client
         handle_request(client_socket)
-    
+    # An except block for the idle-timeout
+    # Put before the generic Exception block to send the 408 status code instead of 500
+    except TimeoutError as timeout_error:
+        print(f'Client {client_addr} connection timed out: {timeout_error}')
+        try:
+            send_response(
+                client_socket,
+                408,
+                b'Client connection timed out due to inactivity\r\n',
+                {
+                    'Connection' : 'close'
+                }
+            )
+        except Exception as send_408_error:
+            print(f'A Response could not be sent to the client: {send_408_error}')
+            traceback.print_exc()
+
     # A bad connection shouldn't stop the server
     except Exception as handler_error:
         print(f'There was an issue with this connection: {handler_error}')
@@ -150,8 +197,8 @@ def handle_connection(client_socket, client_addr):
         try:
             send_response(client_socket, 500, b'The server could not process your request for some reason\r\n')
         # If the pipe or connection is fundamentally broken, we can't send a response
-        except Exception as send_error:
-            print(f'A Response could not be sent to the client: {send_error}')
+        except Exception as send_500_error:
+            print(f'A Response could not be sent to the client: {send_500_error}')
             traceback.print_exc()
 
     # Close the 1:1 client-server socket regardless
