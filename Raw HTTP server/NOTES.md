@@ -1,3 +1,7 @@
+`listen()` tells the OS kernel to mark the bound socket as a passive listener and allocate a bounded accept queue so the kernel can complete incoming TCP 3-way handshakes in the background until `accept()` dequeues them. You can set the backlog yourself by passing an argument to `listen()` or leave it blank and python picks an appropriate number `128` by itself.
+
+`accept()` blocks until a completed TCP handshake arrives in the listening socket's accept queue, dequeues the first one, and returns a `(client_socket, client_address)` tuple—giving you a brand-new dedicated socket for talking to that specific client while the original `server_socket` stays free to keep listening.
+
 There exists a line in `server.py`, where we do `time.sleep(10)`, we also tried to curl the socket and got the following output:
 
 The command that we ran:
@@ -34,6 +38,11 @@ Let's understand this response and why we got this:
 5. The failure occurs because the script ends- making the program exit and Linux closes the socket.
 
 To fix this issue, we're going to explicitly `accept()` requests from a clint, `rescv()` the request and finally `sendall()` an appropriate response as seen below.
+
+Every application has both a send and a receive buffer and all python operations like `recv()` and `sendall()` directly work with these buffers.
+
+1. `recv()` extracts raw bytes of data directly from the kernel's (server) receive buffer.
+2. `sendall()` sends raw bytes of data from the server's userspace to the server's send buffer from where it reaches the client's receive buffer via `TCP/IP`.
 
 ```
 conn, addr = s.accept()
@@ -212,6 +221,8 @@ When a thread is marked as `daemon = True`, it means that the tread is treated a
 
 The trade-off with `daemon = True` is abrupt termination: when the main thread exits on Ctrl+C, daemon threads are killed mid-execution without running except or finally blocks, dropping any in-flight requests—the price paid for instant shutdown.
 
+In modern `http.server` source, code- you can find the `daemon = False` written into the source code. This is the fail safe option. The server doesn't know what the thread is actually doing. What if it's mid-way writing to the disk or to a file? This decision makes the use of `IDLE_TIMEOUT` and `MAX_REQUEST_TIME` every more important.
+
 Ok, so a hanging thread doesn't hamper the rest of the threads. But threads by themselves consume thread memory. What if an attacker sends thousands of requests and each request is sent as slow as possible. 
 
 The OS kernel handles the TCP 3-way handshake and places completed connections into the socket's accept queue. The `threading.Thread` in your code decides to create a thread per connection and asks the kernel to allocate OS resources- but since every request is sent as slow as possible- it exhausts the server's worker threads, RAM, and OS file descriptors until legitimate clients can no longer connect. This is called a `Slowloris Attack`. As you can probbaly see, this is a Denial of Serivice (DoS) attack.
@@ -224,3 +235,11 @@ To deal with attack, modern servers implement 2 timeout mechanisms:
 In both cases, you send back a `408 Request Timeout` response to the client. The response should have the `Connection: close` header to let the client know that the connection is about to be closed by the server. The header travels to the client while the socket is still open.
 
 Before each `recv()` call, compute `remaining = deadline - time.monotonic()` and guard with `if remaining <= 0: raise TimeoutError()` before passing `min(IDLE_TIMEOUT, remaining)` to `client_socket.settimeout()`. This guard is essential because Python's `settimeout(0)` (or `0.0`) does not wait zero seconds and raise `TimeoutError`—it is an exact alias for `setblocking(False)`, switching the socket into non-blocking mode where an empty buffer immediately raises `BlockingIOError` (`Resource temporarily unavailable`), while negative values raise `ValueError`. Without that pre-check, an expired deadline would bypass `except TimeoutError:` and fall into the generic `except Exception:` block, returning a `500 Internal Server Error` instead of the intended `408 Request Timeout`.
+
+A `sendall()` can also cause a `TimeoutError`. When the server does a `sendall()`, it sends raw bytes of data to it's send buffer. It can clean this buffer only when the client successfully reads this data via `recv()` and sends back a ACK packet back to the server. If the client just doesn't read or reads extremely slow- thats a timeout. This is called a Slow-Read Attack.
+
+Now, let's look at the modern `http.server` already built into python libraries.
+
+1. `Content-type: text/html` is different from what our own primitive server responses looked like.
+2. Initial servers like http.server were never meant to be programmatic APIs. If a human were to navigate to `http://127.0.0.1:8000`, the html gave the human a way to interact with files easily w/o the need of any external HTML/CSS. Also, JSON can way later in the 2000s.
+3. Also, the server uses HTTP/1.0 by default even if the request is a `GET HTTP/1.1`- neither side has to match the other's version. There are still legacy 1.0 servers dependent on http.server. The 1.0 ver closes the socket after a response is sent back to the client by default. Thus, there is no need to send back a `Connection: close` header.
