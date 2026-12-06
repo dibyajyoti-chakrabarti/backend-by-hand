@@ -185,6 +185,8 @@ def handle_connection(client_socket, client_addr):
     # Catch the Write Timeout before anything
     except ResponseWriteTimeout as write_timeout:
         print(f'Client {client_addr} timed out while receiving response: {write_timeout}')
+        traceback.print_exc()
+        # Don't send a 408 as it's pointless- the client won't read your response either way!
 
     # An except block for the idle-timeout
     # Put before the generic Exception block to send the 408 status code instead of 500

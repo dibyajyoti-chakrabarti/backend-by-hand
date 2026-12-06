@@ -236,7 +236,25 @@ In both cases, you send back a `408 Request Timeout` response to the client. The
 
 Before each `recv()` call, compute `remaining = deadline - time.monotonic()` and guard with `if remaining <= 0: raise TimeoutError()` before passing `min(IDLE_TIMEOUT, remaining)` to `client_socket.settimeout()`. This guard is essential because Python's `settimeout(0)` (or `0.0`) does not wait zero seconds and raise `TimeoutError`—it is an exact alias for `setblocking(False)`, switching the socket into non-blocking mode where an empty buffer immediately raises `BlockingIOError` (`Resource temporarily unavailable`), while negative values raise `ValueError`. Without that pre-check, an expired deadline would bypass `except TimeoutError:` and fall into the generic `except Exception:` block, returning a `500 Internal Server Error` instead of the intended `408 Request Timeout`.
 
-A `sendall()` can also cause a `TimeoutError`. When the server does a `sendall()`, it sends raw bytes of data to it's send buffer. It can clean this buffer only when the client successfully reads this data via `recv()` and sends back a ACK packet back to the server. If the client just doesn't read or reads extremely slow- thats a timeout. This is called a Slow-Read Attack.
+A `sendall()` can also cause a `TimeoutError`. When the server calls `sendall()`, it copies bytes into its kernel send buffer `(SO_SNDBUF)`, which transmits them to the client's kernel receive buffer `(SO_RCVBUF)`. While the client's kernel immediately ACKs incoming packets, it only frees space in its receive buffer when the client application drains it via recv(). If the client never calls recv() (or reads too slowly), its receive buffer fills up and advertises a TCP zero-window (Window = 0), halting further transmission until the server's send buffer backs up and sendall() times out. This is a Slow-Read attack.
+
+Sending a `408 Request Timeout` after a failed write is wrong because `408` applies only when the server fails to receive a complete request on time, and by the time `sendall()` stalls, an `HTTP/1.1 200 OK` status line, headers, and initial body bytes are already on the wire—so writing a `408` afterward either corrupts the in-flight response stream or hangs the thread for another full timeout against an already-full kernel send buffer. Instead of attempting an HTTP error reply on a stalled or half-written connection, Python's `http.server` (`BaseHTTPRequestHandler`) simply logs the timeout, marks `close_connection = True`, and closes the underlying TCP socket immediately.
+
+We now run the server in 1 terminal and run a client script `slow_reader.py` in another terminal. While both are running, we run the following command in a 3rd terminal:
+```
+ss -tn | grep 8080
+```
+And, we see the following:
+
+1. Client socket (127.0.0.1:52924 -> 127.0.0.1:8080)
+
+    - `Recv-Q = 128000` (~128 KB): The client's kernel receive buffer (SO_RCVBUF) is completely saturated with unread /echo response bytes because our client script is sleeping and refusing to call recv(). Because that buffer is full, the client's kernel is advertising Window Size = 0 back to the server. 128 KB is the kernel's default initial receive buffer size (`tcp_rmem` default).
+    - `Send-Q = 0`: The client finished transmitting the entire 3 MB POST request cleanly.
+
+2. Server worker socket (127.0.0.1:8080 -> 127.0.0.1:52924)
+
+    - `Recv-Q = 0`: Our handle_request() read loop drained every single byte of the 3 MB request body.
+    - `Send-Q = 2506240 (~2.51 MB)`: Out of the ~3.14 MB total HTTP response (3 * 1024 * 1024 body + headers), roughly 2.51 MB is backed up inside the server's kernel send buffer (SO_SNDBUF), waiting for the client to open its receive window. Your server thread is blocked inside client_socket.sendall() waiting for space in that buffer to free up.
 
 Now, let's look at the modern `http.server` already built into python libraries.
 
