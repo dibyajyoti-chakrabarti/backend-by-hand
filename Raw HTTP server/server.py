@@ -24,6 +24,10 @@ STATUS_REASON = {
     500 : 'Internal Server Error'
 }
 
+# Custom Exception to catch timeout during writing
+class ResponseWriteTimeout (TimeoutError):
+    pass
+
 # response_body is in bytes.
 def send_response (client_socket, status_code, response_body = b'', headers = None):
     # In case that the headers were never passed
@@ -38,7 +42,11 @@ def send_response (client_socket, status_code, response_body = b'', headers = No
     # final response to be sent to client by server
     # keep the body separate because it's already in bytes
     response_head = f'{status_line}\r\n{header_lines}\r\n'
-    client_socket.sendall(response_head.encode('utf-8') + response_body)
+
+    try:
+        client_socket.sendall(response_head.encode('utf-8') + response_body)
+    except TimeoutError as err:
+        raise ResponseWriteTimeout('Time out sending response to client') from err
 
 # Helper function to recv with a deadline
 def recv_with_deadline(client_socket, start_time, curr_time, max_bytes):
@@ -120,6 +128,7 @@ def handle_request (client_socket):
 
     # Reset the timeout after the body of the request was received to give enough time to send back a response
     client_socket.settimeout(IDLE_TIMEOUT)
+
     # Handle malformed requests. If not malformed, its a valid request.
     if len(request_line)!=3:
         send_response(client_socket, 400, b'Malformed Request\r\n')
@@ -172,10 +181,15 @@ def handle_connection(client_socket, client_addr):
 
         # Understand and handle the request from the client
         handle_request(client_socket)
+
+    # Catch the Write Timeout before anything
+    except ResponseWriteTimeout as write_timeout:
+        print(f'Client {client_addr} timed out while receiving response: {write_timeout}')
+
     # An except block for the idle-timeout
     # Put before the generic Exception block to send the 408 status code instead of 500
-    except TimeoutError as timeout_error:
-        print(f'Client {client_addr} connection timed out: {timeout_error}')
+    except TimeoutError as read_timeout:
+        print(f'Client {client_addr} timed out while receiving request: {read_timeout}')
         try:
             send_response(
                 client_socket,
