@@ -261,3 +261,14 @@ Now, let's look at the modern `http.server` already built into python libraries.
 1. `Content-type: text/html` is different from what our own primitive server responses looked like.
 2. Initial servers like http.server were never meant to be programmatic APIs. If a human were to navigate to `http://127.0.0.1:8000`, the html gave the human a way to interact with files easily w/o the need of any external HTML/CSS. Also, JSON can way later in the 2000s.
 3. Also, the server uses HTTP/1.0 by default even if the request is a `GET HTTP/1.1`- neither side has to match the other's version. There are still legacy 1.0 servers dependent on http.server. The 1.0 ver closes the socket after a response is sent back to the client by default. Thus, there is no need to send back a `Connection: close` header.
+
+Equivalent `http.server` methods for methods we have used in `server.py`. (*Note: The below table was made with the help of AI)
+
+| Component | `server.py` (Custom) | Python `stdlib` Equivalent |
+| :--- | :--- | :--- |
+| **Accept loop** | `while True:` calling `server_socket.accept()` | `socketserver.BaseServer.serve_forever()` (`selectors` poll + `get_request()`) |
+| **Thread per connection** | `threading.Thread(target=handle_connection, args=(...), daemon=True).start()` | `socketserver.ThreadingHTTPServer` (`process_request_thread()`, `daemon_threads = True`) |
+| **Reading and parsing the head** | Chunked `recv()` loop up to `HEAD_BOUNDARY` (`\r\n\r\n`) with `MAX_HEAD_LENGTH` (`8192`) + request-line/header parsing | `BaseHTTPRequestHandler.handle_one_request()` (reads request line via `self.rfile.readline(65537)`) + `parse_request()` (validates request line and calls `http.client.parse_headers()`) |
+| **Sending a response** | `send_response()` building status line, headers, and body bytes and calling `sendall()` | `BaseHTTPRequestHandler.send_response()`, `send_header()`, `end_headers()`, and `self.wfile.write()` |
+| **Timeouts** | `socket.settimeout(IDLE_TIMEOUT)` + `recv_with_deadline()` enforcing `MAX_REQUEST_TIME` (`408 Request Timeout`) and `ResponseWriteTimeout` | `BaseHTTPRequestHandler.timeout` (sets `connection.settimeout()` in `setup()`, silently closes on `TimeoutError` without sending `408`) |
+| **Handler errors** | `try...except` inside `handle_connection()` logging `traceback.print_exc()` and sending `500 Internal Server Error` | `BaseServer.handle_error()` catching exceptions from `process_request()`, printing traceback to `stderr`, and closing the socket without a `500` reply |
