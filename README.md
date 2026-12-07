@@ -6,7 +6,7 @@ to an EC2 VM behind nginx and systemd.
 
 | # | Component | What it teaches | Status |
 |---|-----------|-----------------|--------|
-| 0 | Raw HTTP server | What a request and response actually are, in bytes, with no framework | 🟨 |
+| 0 | Raw HTTP server | What a request and response actually are, in bytes, with no framework | ✅ |
 | 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | ⬜ |
 | 2 | Persistence | Connections, raw SQL (SQLite → Postgres), migrations, then an ORM | ⬜ |
 | 3 | Auth | Password hashing, sessions vs JWT, token expiry | ⬜ |
@@ -38,7 +38,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 3. ✅ Parse the request line and route by path: 200, 404, 400 for a malformed request line, 405 with an `Allow` header.
 4. ✅ Read the full request: `recv()` loop until `\r\n\r\n`, then read `Content-Length` body bytes; handle `recv()` returning `b''`; cap header size (431); add a POST path that uses the body.
 5. ✅ Serve forever and handle multiple clients: a thread per connection, idle and total request timeouts (408), 500 on unexpected errors, `Connection: close` on every response.
-6. ⬜ Optional: compare with `http.server`, then uvicorn and ASGI, as the bridge to component 1.
+6. ✅ Optional: compare with `http.server`, then uvicorn and ASGI, as the bridge to component 1.
 
 ### 1. CRUD API (in-memory)
 
