@@ -272,3 +272,16 @@ Equivalent `http.server` methods for methods we have used in `server.py`. (*Note
 | **Sending a response** | `send_response()` building status line, headers, and body bytes and calling `sendall()` | `BaseHTTPRequestHandler.send_response()`, `send_header()`, `end_headers()`, and `self.wfile.write()` |
 | **Timeouts** | `socket.settimeout(IDLE_TIMEOUT)` + `recv_with_deadline()` enforcing `MAX_REQUEST_TIME` (`408 Request Timeout`) and `ResponseWriteTimeout` | `BaseHTTPRequestHandler.timeout` (sets `connection.settimeout()` in `setup()`, silently closes on `TimeoutError` without sending `408`) |
 | **Handler errors** | `try...except` inside `handle_connection()` logging `traceback.print_exc()` and sending `500 Internal Server Error` | `BaseServer.handle_error()` catching exceptions from `process_request()`, printing traceback to `stderr`, and closing the socket without a `500` reply |
+
+An ASGI app is one `async` function that uvicorn calls for each request, with three arguments:
+
+1. scope: the request already parsed (method, path, headers)
+2. receive: you await it to get the body
+3. send: you await it to reply
+
+To use Uvicorn:
+
+1. Create a virtual environment using `python3 -m venv -venv`.
+2. Activate the venv using `source .venv/bin/activate`.
+3. Download Uvicorn using `pip install uvicorn`.
+4. Create an app and run the server using `uvicorn asigi_app:app`
