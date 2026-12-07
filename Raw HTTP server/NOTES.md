@@ -285,3 +285,10 @@ To use Uvicorn:
 2. Activate the venv using `source .venv/bin/activate`.
 3. Download Uvicorn using `pip install uvicorn`.
 4. Create an app and run the server using `uvicorn asigi_app:app`
+
+To have all the requirements (dependencies) of a venv in one place, we can use a file called `requirements.txt`. Run the following command to automatically add all the required dependencies.
+```
+python3 -m pip freeze > requirements.txt
+```
+
+A sample implementation to send `200 OK` using uvicorn is shown in `asgi_app.py`.

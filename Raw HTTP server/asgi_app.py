@@ -2,7 +2,7 @@ from pprint import pprint
 
 # scope is already parsed
 async def app (scope, receive, send):
-    body = b'Hello from Backend'
+    body = b'Hello from ASGI Backend'
 
     # Send the head
     await send(
