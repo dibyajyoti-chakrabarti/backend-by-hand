@@ -2,7 +2,7 @@
 
 `accept()` blocks until a completed TCP handshake arrives in the listening socket's accept queue, dequeues the first one, and returns a `(client_socket, client_address)` tuple—giving you a brand-new dedicated socket for talking to that specific client while the original `server_socket` stays free to keep listening.
 
-There exists a line in `server.py`, where we do `time.sleep(10)`, we also tried to curl the socket and got the following output:
+There exists a line in `raw_server.py`, where we do `time.sleep(10)`, we also tried to curl the socket and got the following output:
 
 The command that we ran:
 `curl -v http://localhost:8080/ `
@@ -55,15 +55,15 @@ conn.close()
 But even after the script has run successfully and exited, a second immediate run gives the following error:
 
 ```
-python3 server.py
+python3 raw_server.py
 Traceback (most recent call last):
-  File "/mnt/d/projects/backend-by-hand/Raw HTTP server/server.py", line 14, in <module>
+  File "/mnt/d/projects/backend-by-hand/Raw HTTP server/raw_server.py", line 14, in <module>
     s.bind(('0.0.0.0', 8080))
     ~~~~~~^^^^^^^^^^^^^^^^^^^
 OSError: [Errno 98] Address already in use
 ```
 
-When your server closes the connection `conn.close()` before the client, the server `server.py` sends a FIN to the client `curl` to which the client send an ACK packet back acknowledging the FIN from the server and then it's own FIN to stop sending packets from client side. The server sends a final ACK packet back to the client on receiving this and enteres a `TIME_WAIT` state. Thus, the server waits in case the final ACK is lost and the client has to resend its FIN packet. The other reason for this state is to wait for stray packets that are yet to be received.
+When your server closes the connection `conn.close()` before the client, the server `raw_server.py` sends a FIN to the client `curl` to which the client send an ACK packet back acknowledging the FIN from the server and then it's own FIN to stop sending packets from client side. The server sends a final ACK packet back to the client on receiving this and enteres a `TIME_WAIT` state. Thus, the server waits in case the final ACK is lost and the client has to resend its FIN packet. The other reason for this state is to wait for stray packets that are yet to be received.
 
 So what do we do to fix it? The idea is to flip a socket option flag. using the `setsockopt` method, we can flip the flag of `SO_REUSEADDR` to 1 in the `SOL_SOCKET` socket level. This only lets the `bind()` succeed while the connection is still waiting. Remember to do this before the socket object is bound to a port using `bind()`.
 
@@ -91,7 +91,7 @@ The 2 extra bytes are currently in the client's receive buffer. The next time th
 
 A server reponds to a client request according to what the client has asked for. It should not always respond with `OK`.
 
-Let's first look at what a typical `/hello` HTTP request could look like. For this, we'll simply run the server in one terminal using `python3 server.py` and on another terminal, run `curl -v http://localhost:8080/hello` and look at the raw request bytes returned in the 1st terminal. It will look something like:
+Let's first look at what a typical `/hello` HTTP request could look like. For this, we'll simply run the server in one terminal using `python3 raw_server.py` and on another terminal, run `curl -v http://localhost:8080/hello` and look at the raw request bytes returned in the 1st terminal. It will look something like:
 ```
 b'GET /hello HTTP/1.1\r\nHost: localhost:8080\r\nUser-Agent: curl/8.18.0\r\nAccept: */*\r\n\r\n'
 ```
@@ -146,7 +146,7 @@ This creates a race condition on the client side: the 431 data arrives in the cl
 
 Once we have parsed the request and extracted the `path` out of the Request Line, we want to send an appropriate response accoding to the path. This is called routing. 
 
-Depending on the path being asked in the Request Line, we decide on what will be inside the `status_line` and `body` of the response. The routing by itself is just a simple if-else and can be seen implemented in `server.py`.
+Depending on the path being asked in the Request Line, we decide on what will be inside the `status_line` and `body` of the response. The routing by itself is just a simple if-else and can be seen implemented in `raw_server.py`.
 
 But what about malformed requests? Requests that are not valid or make no sense? Modern HTTP parsers are quite complicated and have multiple logical checks. For our use-case, we'll just have one single gate to check whether our `Request Line` has the exact 3 parts- the `method`, the `path` and finally, the `HTTP version`. If this gate is violated, we'll return a `400 Bad Request` hinting a malformed request.
 
@@ -191,7 +191,7 @@ printf 'DELETE /hello HTTP/1.1\r\n\r\n' | nc localhost 8080
 printf 'GET /hello HTTP/1.1\r\n\r\n' | nc localhost 8080
 printf 'DELETE /nope HTTP/1.1\r\n\r\n' | nc localhost 8080
 ```
-You might see that sending a response each time is time-consuming and annoying. At this point, it's wise that we create a generic function that can send a response for any required status code. See the usage in `server.py`.
+You might see that sending a response each time is time-consuming and annoying. At this point, it's wise that we create a generic function that can send a response for any required status code. See the usage in `raw_server.py`.
 ```
 # response_body is in str.
 def send_response (client_socket, status_code, response_body = '', headers = None):
@@ -262,9 +262,9 @@ Now, let's look at the modern `http.server` already built into python libraries.
 2. Initial servers like http.server were never meant to be programmatic APIs. If a human were to navigate to `http://127.0.0.1:8000`, the html gave the human a way to interact with files easily w/o the need of any external HTML/CSS. Also, JSON can way later in the 2000s.
 3. Also, the server uses HTTP/1.0 by default even if the request is a `GET HTTP/1.1`- neither side has to match the other's version. There are still legacy 1.0 servers dependent on http.server. The 1.0 ver closes the socket after a response is sent back to the client by default. Thus, there is no need to send back a `Connection: close` header.
 
-Equivalent `http.server` methods for methods we have used in `server.py`. (*Note: The below table was made with the help of AI)
+Equivalent `http.server` methods for methods we have used in `raw_server.py`. (*Note: The below table was made with the help of AI)
 
-| Component | `server.py` (Custom) | Python `stdlib` Equivalent |
+| Component | `raw_server.py` (Custom) | Python `stdlib` Equivalent |
 | :--- | :--- | :--- |
 | **Accept loop** | `while True:` calling `server_socket.accept()` | `socketserver.BaseServer.serve_forever()` (`selectors` poll + `get_request()`) |
 | **Thread per connection** | `threading.Thread(target=handle_connection, args=(...), daemon=True).start()` | `socketserver.ThreadingHTTPServer` (`process_request_thread()`, `daemon_threads = True`) |

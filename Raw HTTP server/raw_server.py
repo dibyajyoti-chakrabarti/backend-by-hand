@@ -3,7 +3,7 @@ import traceback
 import threading
 import time
 
-# Constants for server.py
+# Constants for raw_server.py
 PORT = 8080
 HOST = '0.0.0.0'
 CHUNK_LENGTH = 1024
