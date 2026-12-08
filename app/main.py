@@ -23,17 +23,35 @@ BOOKS = {
     },
 }
 
+# A helper function to help give a standardized response
+def serialize_book(book_id):
+    book = BOOKS[book_id].copy()
+    book['book_id'] = book_id
+    return book
+
 @app.get('/books')
-async def get_book_list():
-    response = []
-    for book_id, book_details in BOOKS.items():
-        item = book_details.copy()
-        item['book_id'] = book_id
-        response.append(item)
-    return response
+async def list_books(
+        author: str | None = None,
+        max_price: float | None = None,
+        min_year: int | None = None,
+        q: str | None = None,
+        skip: int = 0,
+        limit: int = 10, # For Pagination
+    ):
+    response = [serialize_book(book_id) for book_id in BOOKS]
+
+    if author is not None:
+        response = [entry for entry in response if author.lower() in entry['author'].lower()]
+    if max_price is not None:
+        response = [entry for entry in response if entry['price'] <= max_price]
+    if min_year is not None:
+        response = [entry for entry in response if entry['year'] >= min_year]
+    if q is not None:
+        response = [entry for entry in response if q.lower() in entry['title'].lower() or q.lower() in entry['author'].lower()]
+    return response[skip: skip+limit]
 
 @app.get('/books/{book_id}')
-async def get_particular_book(book_id: int):
+async def get_book(book_id: int):
     if book_id not in BOOKS:
         raise HTTPException(status_code=404, detail='No such book.')
-    return BOOKS[book_id]
+    return serialize_book(book_id)

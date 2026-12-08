@@ -16,4 +16,9 @@ The `-X POST` sets the method word in the request line to POST.
 
 2026-12-08, step 2: fetch one book by id
 - Resource is books (title, author, year, price), kept in a module-level dict keyed by int id.
+- GET /books lists with filters (author, max_price, min_year, q) and skip/limit pagination, all as query params.
+- To take care of in component 2: skip/limit pagination only works because a dict keeps insertion order. SQL gives no order guarantee without ORDER BY, so pages can shuffle.
+- /books/abc and /books?max_price=cheap both give 422. FastAPI reads the type hints (book_id: int, max_price: float), converts and validates before calling my function, so my function never ran. This is the validation step 4 does by hand.
+- To take care of in step 4: skip and limit accept negative numbers (?skip=-1 returns the last book through Python's negative slicing) and limit has no upper cap.
+- Both endpoints now return the same book shape (with book_id) through one helper.
 - To take care of: price is a float. Floats cannot hold most decimal money values exactly (18.50 already comes back as 18.5). Fix before component 9 payments: integer cents or Decimal.
