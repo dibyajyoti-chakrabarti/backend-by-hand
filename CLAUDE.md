@@ -83,8 +83,12 @@ There is no level 5. The ladder never ends in code.
   before Pydantic, call functions directly before `Depends()`, write raw SQL
   before an ORM. When a component reaches the abstraction step, help the
   developer see exactly what it replaces.
-- Each component lives in its own folder with a `NOTES.md` learning journal
-  written by the developer.
+- Component 0 lives in its own frozen folder, `00-raw-http-server/`.
+  Components 1 to 10 are one growing backend in `app/`; component 12 deploys
+  it. Layout: `notes/NN-name.md` (one journal per component), `labs/NN-name/`
+  (kept experiments), `requests/` (curl/Postman), `deploy/` (systemd, nginx).
+  Each finished component gets a git tag (`c1-crud`, ...). The README's
+  "Repo layout" section is the reference.
 
 ## Tone
 
