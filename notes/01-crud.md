@@ -13,3 +13,7 @@ The `-X POST` sets the method word in the request line to POST.
 - A venv cannot be moved or renamed: absolute paths are baked in. Recreate it instead.
 - Open: why async def for the route, and what changes with plain def?
 - To check sometime: what uvicorn does with an oversized header (431?), idle and slow clients (408?), many clients at once (threads vs event loop).
+
+2026-12-08, step 2: fetch one book by id
+- Resource is books (title, author, year, price), kept in a module-level dict keyed by int id.
+- To take care of: price is a float. Floats cannot hold most decimal money values exactly (18.50 already comes back as 18.5). Fix before component 9 payments: integer cents or Decimal.
