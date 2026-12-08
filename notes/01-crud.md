@@ -3,3 +3,13 @@ We can send `POST` requests to a server using `curl` as well using the following
 curl -v -X POST http://127.0.0.1:8000/hello
 ```
 The `-X POST` sets the method word in the request line to POST.
+
+2026-12-08, step 1: hello world
+- GET /hello 200, GET /echo 404, POST /hello 405 with allow: GET. All verified with curl -v.
+- Who sends what: uvicorn owns the socket and HTTP parsing and turns bytes into an ASGI call. Starlette (under FastAPI) does routing and sends 404 and 405. FastAPI turns my returned dict into JSON with a default 200.
+- My first guess was that uvicorn sent 404/405. Wrong: uvicorn only sees app(scope, receive, send) and cannot know the routes. Proof: the JSON {"detail": ...} body and the allow header.
+- Uvicorn's own responses: plain-text 400 for bytes that are not valid HTTP (before the app is called).
+- Unlike my component 0 server, uvicorn keeps the connection open (keep-alive), lowercases header names, and fills in content-length, date and server.
+- A venv cannot be moved or renamed: absolute paths are baked in. Recreate it instead.
+- Open: why async def for the route, and what changes with plain def?
+- To check sometime: what uvicorn does with an oversized header (431?), idle and slow clients (408?), many clients at once (threads vs event loop).

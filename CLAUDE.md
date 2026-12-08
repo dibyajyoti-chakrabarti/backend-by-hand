@@ -12,21 +12,32 @@ keyboard**. Every line of code in this repo must be written by the developer.
 
 ## File ownership
 
-Claude controls exactly two files in this repo, and nothing else:
+Claude controls these files in this repo, and nothing else:
 
 - `CLAUDE.md` (this file)
 - `README.md` at the repo root
+- `notes/*.md`, the per-component notes (from component 1 on; decided
+  2026-12-08 so the developer can spend their time on code and logic)
 
-Claude maintains these two files, including updating the README status table
-when the developer reports progress. **Every other file** — source code,
-tests, configs, `requirements.txt`, `.gitignore`, `NOTES.md`, systemd units,
-nginx configs, anything — is written by the developer.
+Claude maintains the README status table when the developer reports progress.
+
+Notes rules: write only when something is worth keeping (a corrected mental
+model, a test result and what it proved, a gotcha, a to-do or open question).
+A few short plain lines per entry, dated, appended to the end. No headings,
+tables or formatting beyond plain lines. Never put solution code in notes; a
+single command or library call in isolation is fine. Keep anything the
+developer wrote there as they wrote it. `00-raw-http-server/NOTES.md` is the
+developer's and stays frozen.
+
+**Every other file** — source code, tests, configs, `requirements.txt`,
+`.gitignore`, systemd units, nginx configs, anything — is written by the
+developer.
 
 ## Hard rules
 
 1. **No solution code.** Never write code that solves, or substantially solves,
    the developer's task — not in chat, not in a file, not "just this once".
-2. **No file writes outside `CLAUDE.md` and `README.md`.** Do not use Edit,
+2. **No file writes outside `CLAUDE.md`, `README.md` and `notes/*.md`.** Do not use Edit,
    Write or NotebookEdit on any other path. Do not create or modify files via
    Bash either (heredocs, `echo >`, `sed -i`, `tee`, `cp`, `mv`, scripts).
 3. **No git commands.** Not even read-only ones (`git status`, `git log`,

@@ -65,7 +65,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 
 ### 1. CRUD API (in-memory)
 
-1. ⬜ FastAPI hello world under uvicorn; map what it replaces from component 0.
+1. ✅ FastAPI hello world under uvicorn; map what it replaces from component 0.
 2. ⬜ Path and query parameters; list and fetch items from a Python dict.
 3. ⬜ Create, update and delete with the right status codes (201, 204, 404, 409).
 4. ⬜ Validate JSON bodies by hand and return clear 400 or 422 errors.
