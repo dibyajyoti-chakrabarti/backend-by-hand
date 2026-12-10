@@ -29,3 +29,11 @@ The `-X POST` sets the method word in the request line to POST.
 - A counter never reuses an id after a delete (max+1 would). It resets on restart, which is fine while data is in memory.
 - Plan changed: hand validation (agenda step 4) is done now, before update and delete, so PUT can reuse the same check.
  Floats cannot hold most decimal money values exactly (18.50 already comes back as 18.5). Fix before component 9 payments: integer cents or Decimal.
+
+2026-12-10, step 4: hand validation of POST /books
+- Python's json accepts NaN and Infinity. NaN passes every < or > check (all NaN comparisons are False), gets stored, and then Starlette refuses to serialize it: the POST and every later GET /books return 500.
+- bool is a subclass of int, so isinstance(True, int) is True. "price": true was stored as 1.
+- Bytes that are not UTF-8 raise UnicodeDecodeError, not JSONDecodeError. Both are ValueError subclasses.
+- math.isfinite on a huge JSON integer (400 digits) raises OverflowError, so a 500. Comparing that int to MAX_BOOK_PRICE first is exact and never overflows; the order of the price checks matters.
+- Malformed JSON gets 400 (bad syntax); JSON that parses but breaks the rules gets 422.
+- Verified with curl: a valid book gets 201, NaN gets 422, the 400-digit price gets 422.
