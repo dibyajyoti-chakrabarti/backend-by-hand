@@ -110,7 +110,7 @@ async def list_books(
 @app.get('/books/{book_id}')
 async def get_book(book_id: int):
     if book_id not in BOOKS:
-        raise HTTPException(status_code=404, detail='No such book.')
+        raise HTTPException(status_code=404, detail='Book Does Not Exist')
     return serialize_book(book_id)
 
 @app.post('/books', status_code=201)
@@ -132,3 +132,15 @@ async def post_book(request: Request):
     curr_id+=1
     
     return serialize_book(curr_id-1)
+
+@app.put('/books/{book_id}')
+async def put_book(book_id: int, request: Request):
+    if book_id not in BOOKS:
+        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    try:
+        body = await request.json()
+    except ValueError:
+            raise HTTPException(status_code=400, detail='Not valid JSON')
+
+    BOOKS[book_id] = validate_book(body)
+    return serialize_book(book_id)

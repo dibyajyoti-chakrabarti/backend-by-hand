@@ -37,3 +37,10 @@ The `-X POST` sets the method word in the request line to POST.
 - math.isfinite on a huge JSON integer (400 digits) raises OverflowError, so a 500. Comparing that int to MAX_BOOK_PRICE first is exact and never overflows; the order of the price checks matters.
 - Malformed JSON gets 400 (bad syntax); JSON that parses but breaks the rules gets 422.
 - Verified with curl: a valid book gets 201, NaN gets 422, the 400-digit price gets 422.
+
+2026-12-10, step 5: update a book
+- Validation moved into a validate_book helper so POST and PUT share it. Reading the JSON stays in each route; the helper only judges the data.
+- PUT only replaces existing books (404 otherwise). Ids come from the server counter, so letting PUT create a book at a client-chosen id could later collide with the counter.
+- The 404 check runs before the body is read, so a missing book with a bad body gets 404, not 422.
+- book_id in the body gets 422 (unknown field): the id lives in the URL only.
+- Verified with curl: valid replace, 404 on a missing id, 422 leaves the book unchanged, book_id in the body gets 422.
