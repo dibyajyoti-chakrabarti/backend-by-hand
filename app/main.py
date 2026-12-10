@@ -144,3 +144,9 @@ async def put_book(book_id: int, request: Request):
 
     BOOKS[book_id] = validate_book(body)
     return serialize_book(book_id)
+
+@app.delete('/books/{book_id}', status_code=204)
+async def delete_book(book_id: int):
+    if book_id not in BOOKS:
+        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    del BOOKS[book_id]

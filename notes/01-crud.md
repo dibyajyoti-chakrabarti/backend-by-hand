@@ -44,3 +44,11 @@ The `-X POST` sets the method word in the request line to POST.
 - The 404 check runs before the body is read, so a missing book with a bad body gets 404, not 422.
 - book_id in the body gets 422 (unknown field): the id lives in the URL only.
 - Verified with curl: valid replace, 404 on a missing id, 422 leaves the book unchanged, book_id in the body gets 422.
+
+2026-12-10, step 6: delete a book
+- DELETE returns 204 with no body; a missing id returns 404.
+- A second DELETE on the same id gets 404. DELETE is still idempotent: idempotency is about the state on the server after the request, not the response.
+- The 204 response has no content-length (a 204 must not carry a body), but FastAPI still sends content-type: application/json from its default JSON response class. Harmless.
+- Verified with curl: 204, then 404 on the repeat, 404 for id 999, and GET on the deleted id gets 404.
+- After deleting book 3, a POST got id 4: the counter never reuses a deleted id.
+- Decided: no duplicate detection, so no 409. Two POSTs of the same book create two entries.
