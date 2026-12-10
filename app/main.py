@@ -35,6 +35,57 @@ def serialize_book(book_id):
     book['book_id'] = book_id
     return book
 
+# A helper function to validate a book (from a request)
+def validate_book(book):
+    # Anything other than dict is not fine
+    if not isinstance(book, dict):
+        # A JSON object is strictly an unordered collection of "key": value pairs enclosed in {}
+        raise HTTPException(status_code=422, detail='Not Valid JSON Object')
+    
+    # Check if there are exactly the required fields in the body
+    # Let's use sets for this
+    REQUIRED_FIELDS = {'title', 'author', 'year', 'price'}
+    missing_fields = REQUIRED_FIELDS - book.keys()
+    unknown_fields = book.keys() - REQUIRED_FIELDS
+    # If there are missing or unknown fields- we have a problem
+    if len(missing_fields) or len(unknown_fields):
+        raise HTTPException(status_code=422, detail='Missing Or Unknown Fields')
+
+    # Type-checking each field of the body
+    book_title, book_author, book_year, book_price = book['title'], book['author'], book['year'], book['price']
+    if (not isinstance(book_title, str) or 
+        not isinstance(book_author, str) or 
+        isinstance(book_year, bool) or not isinstance(book_year, int) or 
+        isinstance(book_price, bool) or not isinstance(book_price, (float, int))):
+        raise HTTPException(status_code=422, detail='One Or More Fields Of Wrong Type')
+    
+    # Check Author and Title Content
+    # If you're stripping the title and the author, remember to push the stripped value only to the final response
+    book_title, book_author = book_title.strip(), book_author.strip()
+    book['title'], book['author'] = book_title, book_author
+
+    # Check the length of tile/ author
+    # Be explicit who was at fault
+    if (len(book_title) > MAX_STRING_LENGTH or not len(book_title)) and (len(book_author) > MAX_STRING_LENGTH or not len(book_author)):
+        raise HTTPException(status_code=422, detail='Title And Author Lengths Are Invalid')
+    elif len(book_title) > MAX_STRING_LENGTH or not len(book_title):
+        raise HTTPException(status_code=422, detail='Title Length Is Invalid')
+    elif len(book_author) > MAX_STRING_LENGTH or not len(book_author):
+        raise HTTPException(status_code=422, detail='Author Length Is Invalid')
+    
+    # Check if price is valid
+    # First check whether the price is finite or not
+    if book_price > MAX_BOOK_PRICE or not math.isfinite(book_price) or book_price < 0:
+        raise HTTPException(status_code=422, detail='Invalid Book Price')
+    
+    # Check if year is valid
+    # Use datetime.now().year because the upper-bound should not stop working in the future
+    if book_year < 1800 or book_year > datetime.now().year:
+        raise HTTPException(status_code=422, detail='Invalid Publish Year')
+
+    # Return the validated book in the end
+    return book
+    
 @app.get('/books')
 async def list_books(
         author: str | None = None,
@@ -76,53 +127,8 @@ async def post_book(request: Request):
     except ValueError:
         raise HTTPException(status_code=400, detail='Not valid JSON')
 
-    # Anything other than dict is not fine
-    if not isinstance(body, dict):
-        # A JSON object is strictly an unordered collection of "key": value pairs enclosed in {}
-        raise HTTPException(status_code=422, detail='Not Valid JSON Object')
-    
-    # Check if there are exactly the required fields in the body
-    # Let's use sets for this
-    REQUIRED_FIELDS = {'title', 'author', 'year', 'price'}
-    missing_fields = REQUIRED_FIELDS - body.keys()
-    unknown_fields = body.keys() - REQUIRED_FIELDS
-    # If there are missing or unknown fields- we have a problem
-    if len(missing_fields) or len(unknown_fields):
-        raise HTTPException(status_code=422, detail='Missing Or Unknown Fields')
-
-    # Type-checking each field of the body
-    book_title, book_author, book_year, book_price = body['title'], body['author'], body['year'], body['price']
-    if (not isinstance(book_title, str) or 
-        not isinstance(book_author, str) or 
-        isinstance(book_year, bool) or not isinstance(book_year, int) or 
-        isinstance(book_price, bool) or not isinstance(book_price, (float, int))):
-        raise HTTPException(status_code=422, detail='One Or More Fields Of Wrong Type')
-    
-    # Check Author and Title Content
-    # If you're stripping the title and the author, remember to push the stripped value only to the final response
-    book_title, book_author = book_title.strip(), book_author.strip()
-    body['title'], body['author'] = book_title, book_author
-
-    # Check the length of tile/ author
-    # Be explicit who was at fault
-    if (len(book_title) > MAX_STRING_LENGTH or not len(book_title)) and (len(book_author) > MAX_STRING_LENGTH or not len(book_author)):
-        raise HTTPException(status_code=422, detail='Title And Author Lengths Are Invalid')
-    elif len(book_title) > MAX_STRING_LENGTH or not len(book_title):
-        raise HTTPException(status_code=422, detail='Title Length Is Invalid')
-    elif len(book_author) > MAX_STRING_LENGTH or not len(book_author):
-        raise HTTPException(status_code=422, detail='Author Length Is Invalid')
-    
-    # Check if price is valid
-    # First check whether the price is finite or not
-    if book_price > MAX_BOOK_PRICE or not math.isfinite(book_price) or book_price < 0:
-        raise HTTPException(status_code=422, detail='Invalid Book Price')
-    
-    # Check if year is valid
-    # Use datetime.now().year because the upper-bound should not stop working in the future
-    if book_year < 1800 or book_year > datetime.now().year:
-        raise HTTPException(status_code=422, detail='Invalid Publish Year')
-    
-    BOOKS[curr_id] = body
+    # Insert the book into the static dictionary if the book is valid
+    BOOKS[curr_id] = validate_book(body)
     curr_id+=1
     
     return serialize_book(curr_id-1)
