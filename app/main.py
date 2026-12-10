@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 
 app = FastAPI()
 
@@ -22,6 +22,7 @@ BOOKS = {
         'price': 16.00,
     },
 }
+curr_id = len(BOOKS)+1
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
@@ -55,3 +56,13 @@ async def get_book(book_id: int):
     if book_id not in BOOKS:
         raise HTTPException(status_code=404, detail='No such book.')
     return serialize_book(book_id)
+
+@app.post('/books', status_code=201)
+async def post_book(request: Request):
+    global curr_id
+
+    body = await request.json()
+    BOOKS[curr_id] = body
+    curr_id+=1
+    
+    return serialize_book(curr_id-1)
