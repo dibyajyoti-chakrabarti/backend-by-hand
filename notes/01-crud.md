@@ -52,3 +52,7 @@ The `-X POST` sets the method word in the request line to POST.
 - Verified with curl: 204, then 404 on the repeat, 404 for id 999, and GET on the deleted id gets 404.
 - After deleting book 3, a POST got id 4: the counter never reuses a deleted id.
 - Decided: no duplicate detection, so no 409. Two POSTs of the same book create two entries.
+
+2026-12-14
+- A huge negative integer price still reached math.isfinite and overflowed, because the < 0 check came after it. Fixed by checking < 0 first. or stops at the first True, so cheap exact comparisons go before anything that converts to float.
+- Left as is for now: negative skip/limit and no max limit on GET /books.

@@ -75,7 +75,7 @@ def validate_book(book):
     
     # Check if price is valid
     # First check whether the price is finite or not
-    if book_price > MAX_BOOK_PRICE or not math.isfinite(book_price) or book_price < 0:
+    if book_price < 0 or book_price > MAX_BOOK_PRICE or not math.isfinite(book_price):
         raise HTTPException(status_code=422, detail='Invalid Book Price')
     
     # Check if year is valid
