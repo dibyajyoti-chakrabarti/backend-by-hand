@@ -56,3 +56,20 @@ The `-X POST` sets the method word in the request line to POST.
 2026-12-14
 - A huge negative integer price still reached math.isfinite and overflowed, because the < 0 check came after it. Fixed by checking < 0 first. or stops at the first True, so cheap exact comparisons go before anything that converts to float.
 - Left as is for now: negative skip/limit and no max limit on GET /books.
+
+2026-12-17, step 5: Pydantic
+- Lax mode converted instead of rejecting: true became 1, "1999" became 1999, "12.5" became 12.5, and an extra field was silently ignored.
+- Book model matches the hand rules: strict=True, extra='forbid', str_strip_whitespace=True, Field(min_length, max_length, ge, le). ge/le already reject nan, inf and -inf.
+- e.errors() is a list of dicts with type, loc, msg, input, ctx, url. loc is a path: one value for a flat model, empty when the whole input is wrong (a list or number body), which made entry['loc'][0] raise IndexError and return 500.
+- Fixed with an isinstance(body, dict) guard before model_validate.
+- Error shape decided: detail is always a list of {field, message}, field is None when no single field is at fault. format_validation_error builds it once for POST and PUT.
+- Field(...) arguments run once when the class is defined, so a bound that depends on the current date goes stale. A field_validator on year runs on every validation and calls datetime.now().year.
+- Bug caught by reading the response: PUT returned old data because it stored under BOOKS[curr_id] instead of BOOKS[book_id]. The 422 test alone would not have shown it.
+- Decided: delete validate_book() and keep the server code clean. Open: the non-object detail literal is still written in both POST and PUT.
+
+2026-12-17, step 5: Pydantic replaces validate_book()
+- Book model (strict, extra forbid, strip) replaces the hand checks. POST and PUT both use it; validate_book() and import math are gone.
+- Field(le=datetime.now().year) is evaluated once at import, so it freezes at server start. A field_validator runs on every validation, so the year bound stays current.
+- A non-object body (a list, a number) gives a model-level error with an empty loc, so loc[0] would raise IndexError. Handled by checking for dict before the model.
+- Pydantic reports all field errors at once; the hand validator stopped at the first.
+- Still to compare: POST and PUT repeat parse JSON, check dict, validate. Taking `book: Book` as a parameter lets FastAPI do all of it, but malformed JSON then gets 422 instead of 400.

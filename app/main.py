@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, Request
 from datetime import datetime
-import math
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 # Constants
 BOOKS = {
@@ -23,8 +23,11 @@ BOOKS = {
         'price': 16.00,
     },
 }
+MIN_STRING_LENGTH = 1
 MAX_STRING_LENGTH = 40
 MAX_BOOK_PRICE = 1000000.0
+MIN_BOOK_PRICE = 0.0
+MIN_PUBLISH_YEAR = 1800
 
 app = FastAPI()
 curr_id = len(BOOKS)+1
@@ -35,57 +38,34 @@ def serialize_book(book_id):
     book['book_id'] = book_id
     return book
 
-# A helper function to validate a book (from a request)
-def validate_book(book):
-    # Anything other than dict is not fine
-    if not isinstance(book, dict):
-        # A JSON object is strictly an unordered collection of "key": value pairs enclosed in {}
-        raise HTTPException(status_code=422, detail='Not Valid JSON Object')
+# A Pydantic BaseModel to validate books instead of a helper function
+class Book(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid', str_strip_whitespace=True)
     
-    # Check if there are exactly the required fields in the body
-    # Let's use sets for this
-    REQUIRED_FIELDS = {'title', 'author', 'year', 'price'}
-    missing_fields = REQUIRED_FIELDS - book.keys()
-    unknown_fields = book.keys() - REQUIRED_FIELDS
-    # If there are missing or unknown fields- we have a problem
-    if len(missing_fields) or len(unknown_fields):
-        raise HTTPException(status_code=422, detail='Missing Or Unknown Fields')
+    title: str = Field(max_length=MAX_STRING_LENGTH, min_length=MIN_STRING_LENGTH)
+    author: str = Field(max_length=MAX_STRING_LENGTH, min_length=MIN_STRING_LENGTH)
+    year: int = Field(ge=MIN_PUBLISH_YEAR)
+    price: float = Field(ge=MIN_BOOK_PRICE, le=MAX_BOOK_PRICE)
 
-    # Type-checking each field of the body
-    book_title, book_author, book_year, book_price = book['title'], book['author'], book['year'], book['price']
-    if (not isinstance(book_title, str) or 
-        not isinstance(book_author, str) or 
-        isinstance(book_year, bool) or not isinstance(book_year, int) or 
-        isinstance(book_price, bool) or not isinstance(book_price, (float, int))):
-        raise HTTPException(status_code=422, detail='One Or More Fields Of Wrong Type')
-    
-    # Check Author and Title Content
-    # If you're stripping the title and the author, remember to push the stripped value only to the final response
-    book_title, book_author = book_title.strip(), book_author.strip()
-    book['title'], book['author'] = book_title, book_author
+    # Everytime Pydantic evaluates the year, it has to run the checking function
+    @field_validator('year')
+    @classmethod
+    def check_year(cls, value):
+        if value > datetime.now().year:
+            raise ValueError('Invalid Publish Year')
+        return value
 
-    # Check the length of tile/ author
-    # Be explicit who was at fault
-    if (len(book_title) > MAX_STRING_LENGTH or not len(book_title)) and (len(book_author) > MAX_STRING_LENGTH or not len(book_author)):
-        raise HTTPException(status_code=422, detail='Title And Author Lengths Are Invalid')
-    elif len(book_title) > MAX_STRING_LENGTH or not len(book_title):
-        raise HTTPException(status_code=422, detail='Title Length Is Invalid')
-    elif len(book_author) > MAX_STRING_LENGTH or not len(book_author):
-        raise HTTPException(status_code=422, detail='Author Length Is Invalid')
-    
-    # Check if price is valid
-    # First check whether the price is finite or not
-    if book_price < 0 or book_price > MAX_BOOK_PRICE or not math.isfinite(book_price):
-        raise HTTPException(status_code=422, detail='Invalid Book Price')
-    
-    # Check if year is valid
-    # Use datetime.now().year because the upper-bound should not stop working in the future
-    if book_year < 1800 or book_year > datetime.now().year:
-        raise HTTPException(status_code=422, detail='Invalid Publish Year')
+# Helper function to format e.errors() where e is a ValidationError
+def format_validation_error(validation_error):
+    detail = []
+    # Here, validation_error.errors() is a list of dicts where each dict is an issue/ error
+    for entry in validation_error.errors():
+        issue = {}
+        issue['field'] = entry['loc'][0]
+        issue['message'] = entry['msg']
+        detail.append(issue)
+    return detail
 
-    # Return the validated book in the end
-    return book
-    
 @app.get('/books')
 async def list_books(
         author: str | None = None,
@@ -127,8 +107,18 @@ async def post_book(request: Request):
     except ValueError:
         raise HTTPException(status_code=400, detail='Not valid JSON')
 
+    # Anything other than dict is not fine
+    # Do this before validating the Book BaseModel
+    if not isinstance(body, dict):
+        # A JSON object is strictly an unordered collection of "key": value pairs enclosed in {}
+        raise HTTPException(status_code=422, detail=[{'field': None, 'message': 'Not Valid JSON Object'}])
+    
     # Insert the book into the static dictionary if the book is valid
-    BOOKS[curr_id] = validate_book(body)
+    # model_validate returns the Book instance so use model_dump() to extract the dict
+    try:
+        BOOKS[curr_id] = Book.model_validate(body).model_dump()
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=format_validation_error(e))
     curr_id+=1
     
     return serialize_book(curr_id-1)
@@ -140,9 +130,15 @@ async def put_book(book_id: int, request: Request):
     try:
         body = await request.json()
     except ValueError:
-            raise HTTPException(status_code=400, detail='Not valid JSON')
+        raise HTTPException(status_code=400, detail='Not valid JSON')
 
-    BOOKS[book_id] = validate_book(body)
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail=[{'field': None, 'message': 'Not Valid JSON Object'}])
+    
+    try:
+        BOOKS[book_id] = Book.model_validate(body).model_dump()
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=format_validation_error(e))
     return serialize_book(book_id)
 
 @app.delete('/books/{book_id}', status_code=204)
