@@ -73,3 +73,13 @@ The `-X POST` sets the method word in the request line to POST.
 - A non-object body (a list, a number) gives a model-level error with an empty loc, so loc[0] would raise IndexError. Handled by checking for dict before the model.
 - Pydantic reports all field errors at once; the hand validator stopped at the first.
 - Still to compare: POST and PUT repeat parse JSON, check dict, validate. Taking `book: Book` as a parameter lets FastAPI do all of it, but malformed JSON then gets 422 instead of 400.
+
+2026-12-17, step 5 comparison (tested with curl)
+- `book: Book` on POST and PUT replaced the body read, the JSON parse, the dict check and the 422 plumbing. The model is now the only place the rules live.
+- Malformed JSON now gets 422 json_invalid, not 400. The loc is ["body", 10], where 10 is the character position of the error.
+- Error body is FastAPI shape: type, loc, msg, input, ctx. The field name is the last item of loc, after "body". All errors come back at once, extra_forbidden included.
+- A list body gets one error with loc ["body"] and type model_attributes_type. No crash, and the hand dict check was not needed.
+- PUT on a missing id with a bad body now gets 422, not 404, because FastAPI validates the body before the function runs. Decided later which order to keep.
+- Strict mode accepts the int 10 for a float price and stores 10.0. It rejects true for year and "9" for price.
+- Open: a second curl with two Content-Type headers still got 201. The test was badly built, so it proves nothing about how FastAPI treats a wrong Content-Type. To redo with one header.
+- Redone with one header: Content-Type text/plain with a valid JSON body gets 422 model_attributes_type, with the raw string as input. FastAPI only JSON-parses when the header says JSON. The old request.json() ignored the header. The earlier 201 was the application/json header winning.

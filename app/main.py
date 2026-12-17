@@ -1,6 +1,6 @@
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Constants
 BOOKS = {
@@ -38,7 +38,7 @@ def serialize_book(book_id):
     book['book_id'] = book_id
     return book
 
-# A Pydantic BaseModel to validate books instead of a helper function
+# A Pydantic BaseModel to validate a book
 class Book(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid', str_strip_whitespace=True)
     
@@ -54,17 +54,6 @@ class Book(BaseModel):
         if value > datetime.now().year:
             raise ValueError('Invalid Publish Year')
         return value
-
-# Helper function to format e.errors() where e is a ValidationError
-def format_validation_error(validation_error):
-    detail = []
-    # Here, validation_error.errors() is a list of dicts where each dict is an issue/ error
-    for entry in validation_error.errors():
-        issue = {}
-        issue['field'] = entry['loc'][0]
-        issue['message'] = entry['msg']
-        detail.append(issue)
-    return detail
 
 @app.get('/books')
 async def list_books(
@@ -93,52 +82,22 @@ async def get_book(book_id: int):
         raise HTTPException(status_code=404, detail='Book Does Not Exist')
     return serialize_book(book_id)
 
+# book: Book is an example of Request Body Parameter (declared using Pydantic model)
+# It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
-async def post_book(request: Request):
+async def post_book(book: Book):
     global curr_id
 
-    # Try to filter out malformed json bodies
-    # Don't send a 400 because the request by itself is fine
-    # Malformed JSON body returns 400 Bad Request
-    try:
-        body = await request.json()
-    # ValueError might be broad but it covers both json.JSONDecodeError and UnicodeDecodeError
-    # ValueError is the parent class to both
-    except ValueError:
-        raise HTTPException(status_code=400, detail='Not valid JSON')
-
-    # Anything other than dict is not fine
-    # Do this before validating the Book BaseModel
-    if not isinstance(body, dict):
-        # A JSON object is strictly an unordered collection of "key": value pairs enclosed in {}
-        raise HTTPException(status_code=422, detail=[{'field': None, 'message': 'Not Valid JSON Object'}])
-    
-    # Insert the book into the static dictionary if the book is valid
-    # model_validate returns the Book instance so use model_dump() to extract the dict
-    try:
-        BOOKS[curr_id] = Book.model_validate(body).model_dump()
-    except ValidationError as e:
-        raise HTTPException(status_code=422, detail=format_validation_error(e))
+    BOOKS[curr_id] = book.model_dump()
     curr_id+=1
-    
     return serialize_book(curr_id-1)
 
 @app.put('/books/{book_id}')
-async def put_book(book_id: int, request: Request):
+async def put_book(book_id: int, book: Book):
     if book_id not in BOOKS:
         raise HTTPException(status_code=404, detail='Book Does Not Exist')
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(status_code=400, detail='Not valid JSON')
-
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=422, detail=[{'field': None, 'message': 'Not Valid JSON Object'}])
     
-    try:
-        BOOKS[book_id] = Book.model_validate(body).model_dump()
-    except ValidationError as e:
-        raise HTTPException(status_code=422, detail=format_validation_error(e))
+    BOOKS[book_id] = book.model_dump()
     return serialize_book(book_id)
 
 @app.delete('/books/{book_id}', status_code=204)

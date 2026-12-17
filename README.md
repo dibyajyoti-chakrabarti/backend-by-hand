@@ -69,7 +69,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 2. ✅ Path and query parameters; list and fetch items from a Python dict.
 3. ✅ Create, update and delete with the right status codes (201, 204, 404).
 4. ✅ Validate JSON bodies by hand and return clear 400 or 422 errors.
-5. ⬜ Replace the hand validation with Pydantic models and compare.
+5. ✅ Replace the hand validation with Pydantic models and compare.
 6. ⬜ Share logic through plain function calls, then through `Depends()`.
 
 ### 2. Persistence
