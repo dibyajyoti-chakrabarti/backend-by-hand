@@ -1,0 +1,109 @@
+from fastapi import FastAPI, HTTPException, Depends
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# Constants
+BOOKS = {
+    1: {
+        'title': 'The Midnight Library',
+        'author': 'Matt Haig',
+        'year': 2020,
+        'price': 14.99,
+    },
+    2: {
+        'title': 'Project Hail Mary',
+        'author': 'Andy Weir',
+        'year': 2021,
+        'price': 18.50,
+    },
+    3: {
+        'title': 'Atomic Habits',
+        'author': 'James Clear',
+        'year': 2018,
+        'price': 16.00,
+    },
+}
+MIN_STRING_LENGTH = 1
+MAX_STRING_LENGTH = 40
+MAX_BOOK_PRICE = 1000000.0
+MIN_BOOK_PRICE = 0.0
+MIN_PUBLISH_YEAR = 1800
+
+app = FastAPI()
+curr_id = len(BOOKS)+1
+
+# A helper function to help give a standardized response
+def serialize_book(book_id):
+    book = BOOKS[book_id].copy()
+    book['book_id'] = book_id
+    return book
+
+# A helper function to raise a 404 if a book doesn't exist in BOOKS, else return the book_id
+# We will use Depends() on this helper
+def require_book(book_id: int):
+    if book_id not in BOOKS:
+        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    return book_id
+
+# A Pydantic BaseModel to validate a book
+class Book(BaseModel):
+    model_config = ConfigDict(strict=True, extra='forbid', str_strip_whitespace=True)
+    
+    title: str = Field(max_length=MAX_STRING_LENGTH, min_length=MIN_STRING_LENGTH)
+    author: str = Field(max_length=MAX_STRING_LENGTH, min_length=MIN_STRING_LENGTH)
+    year: int = Field(ge=MIN_PUBLISH_YEAR)
+    price: float = Field(ge=MIN_BOOK_PRICE, le=MAX_BOOK_PRICE)
+
+    # Everytime Pydantic evaluates the year, it has to run the checking function
+    @field_validator('year')
+    @classmethod
+    def check_year(cls, value):
+        if value > datetime.now().year:
+            raise ValueError('Invalid Publish Year')
+        return value
+
+@app.get('/books')
+async def list_books(
+        author: str | None = None,
+        max_price: float | None = None,
+        min_year: int | None = None,
+        q: str | None = None,
+        skip: int = 0,
+        limit: int = 10, # For Pagination
+    ):
+    response = [serialize_book(book_id) for book_id in BOOKS]
+
+    if author is not None:
+        response = [entry for entry in response if author.lower() in entry['author'].lower()]
+    if max_price is not None:
+        response = [entry for entry in response if entry['price'] <= max_price]
+    if min_year is not None:
+        response = [entry for entry in response if entry['year'] >= min_year]
+    if q is not None:
+        response = [entry for entry in response if q.lower() in entry['title'].lower() or q.lower() in entry['author'].lower()]
+    return response[skip: skip+limit]
+
+@app.get('/books/{book_id}')
+async def get_book(book_id: int = Depends(require_book)):
+    return serialize_book(book_id)
+
+# book: Book is an example of Request Body Parameter (declared using Pydantic model)
+# It automatically- parses, checks for JSON object, validates and catches any exceptions
+@app.post('/books', status_code=201)
+async def post_book(book: Book):
+    global curr_id
+
+    BOOKS[curr_id] = book.model_dump()
+    curr_id+=1
+    return serialize_book(curr_id-1)
+
+@app.put('/books/{book_id}')
+# Depends() first checks book_id validity and raises 404 if required
+# book: Book raises 422 after that if json object is malformed
+async def put_book(book: Book, book_id: int = Depends(require_book)):
+    BOOKS[book_id] = book.model_dump()
+    return serialize_book(book_id)
+
+@app.delete('/books/{book_id}', status_code=204)
+async def delete_book(book_id: int = Depends(require_book)):
+    del BOOKS[book_id]

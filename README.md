@@ -7,7 +7,7 @@ to an EC2 VM behind nginx and systemd.
 | # | Component | What it teaches | Status |
 |---|-----------|-----------------|--------|
 | 0 | Raw HTTP server | What a request and response actually are, in bytes, with no framework | ✅ |
-| 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | ⬜ |
+| 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | ✅ |
 | 2 | Persistence | Connections, raw SQL (SQLite → Postgres), migrations, then an ORM | ⬜ |
 | 3 | Auth | Password hashing, sessions vs JWT, token expiry | ⬜ |
 | 4 | Authorization | Roles, permissions, ownership checks | ⬜ |
@@ -21,6 +21,29 @@ to an EC2 VM behind nginx and systemd.
 | 12 | Deployment | EC2, systemd unit files, nginx reverse proxy written by hand, security groups and `ufw`, TLS with certbot | ⬜ |
 
 ⬜ not started · 🟨 in progress · ✅ done
+
+## Repo layout
+
+Component 0 is a standalone exercise with no framework. Components 1 to 10 are
+built as one backend that grows with each component, and component 12 deploys
+that same backend.
+
+```
+00-raw-http-server/   component 0, frozen; its journal is NOTES.md inside it
+app/                  the one backend, from component 1 onwards
+notes/                one learning journal per component: 01-crud.md, 02-persistence.md, ...
+labs/                 standalone experiments worth keeping, one folder per component
+requests/             curl scripts and Postman exports that exercise the API
+deploy/               systemd unit and nginx config (component 12)
+requirements.txt      dependencies for app/
+```
+
+Every finished component is tagged in git (`c1-crud`, `c2-persistence`, ...),
+so the backend can be checked out exactly as it stood at the end of any
+component. Use this to see a hand-written version before an abstraction
+replaced it.
+
+Start with component 0's journal: [00-raw-http-server/NOTES.md](00-raw-http-server/NOTES.md).
 
 ## Agendas
 
@@ -42,12 +65,12 @@ curl GET and POST requests on different paths correctly, with no restart.
 
 ### 1. CRUD API (in-memory)
 
-1. ⬜ FastAPI hello world under uvicorn; map what it replaces from component 0.
-2. ⬜ Path and query parameters; list and fetch items from a Python dict.
-3. ⬜ Create, update and delete with the right status codes (201, 204, 404, 409).
-4. ⬜ Validate JSON bodies by hand and return clear 400 or 422 errors.
-5. ⬜ Replace the hand validation with Pydantic models and compare.
-6. ⬜ Share logic through plain function calls, then through `Depends()`.
+1. ✅ FastAPI hello world under uvicorn; map what it replaces from component 0.
+2. ✅ Path and query parameters; list and fetch items from a Python dict.
+3. ✅ Create, update and delete with the right status codes (201, 204, 404).
+4. ✅ Validate JSON bodies by hand and return clear 400 or 422 errors.
+5. ✅ Replace the hand validation with Pydantic models and compare.
+6. ✅ Share logic through plain function calls, then through `Depends()`.
 
 ### 2. Persistence
 
