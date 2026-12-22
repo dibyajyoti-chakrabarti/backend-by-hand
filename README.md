@@ -7,7 +7,7 @@ to an EC2 VM behind nginx and systemd.
 | # | Component | What it teaches | Status |
 |---|-----------|-----------------|--------|
 | 0 | Raw HTTP server | What a request and response actually are, in bytes, with no framework | ✅ |
-| 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | 🟨 |
+| 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | ✅ |
 | 2 | Persistence | Connections, raw SQL (SQLite → Postgres), migrations, then an ORM | ⬜ |
 | 3 | Auth | Password hashing, sessions vs JWT, token expiry | ⬜ |
 | 4 | Authorization | Roles, permissions, ownership checks | ⬜ |
@@ -70,7 +70,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 3. ✅ Create, update and delete with the right status codes (201, 204, 404).
 4. ✅ Validate JSON bodies by hand and return clear 400 or 422 errors.
 5. ✅ Replace the hand validation with Pydantic models and compare.
-6. ⬜ Share logic through plain function calls, then through `Depends()`.
+6. ✅ Share logic through plain function calls, then through `Depends()`.
 
 ### 2. Persistence
 

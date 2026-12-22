@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -38,10 +38,12 @@ def serialize_book(book_id):
     book['book_id'] = book_id
     return book
 
-# A helper function to return a serialized book if it exists in BOOKS
-def require_book(book_id):
+# A helper function to raise a 404 if a book doesn't exist in BOOKS, else return the book_id
+# We will use Depends() on this helper
+def require_book(book_id: int):
     if book_id not in BOOKS:
         raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    return book_id
 
 # A Pydantic BaseModel to validate a book
 class Book(BaseModel):
@@ -82,8 +84,7 @@ async def list_books(
     return response[skip: skip+limit]
 
 @app.get('/books/{book_id}')
-async def get_book(book_id: int):
-    require_book(book_id)
+async def get_book(book_id: int = Depends(require_book)):
     return serialize_book(book_id)
 
 # book: Book is an example of Request Body Parameter (declared using Pydantic model)
@@ -97,14 +98,12 @@ async def post_book(book: Book):
     return serialize_book(curr_id-1)
 
 @app.put('/books/{book_id}')
-async def put_book(book_id: int, book: Book):
-    # FastAPI parses and validates the book before even reaching require_book
-    # Then, 404 would happen only when the book is valid first
-    require_book(book_id)
+# Depends() first checks book_id validity and raises 404 if required
+# book: Book raises 422 after that if json object is malformed
+async def put_book(book: Book, book_id: int = Depends(require_book)):
     BOOKS[book_id] = book.model_dump()
     return serialize_book(book_id)
 
 @app.delete('/books/{book_id}', status_code=204)
-async def delete_book(book_id: int):
-    require_book(book_id)
+async def delete_book(book_id: int = Depends(require_book)):
     del BOOKS[book_id]
