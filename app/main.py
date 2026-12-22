@@ -38,6 +38,11 @@ def serialize_book(book_id):
     book['book_id'] = book_id
     return book
 
+# A helper function to return a serialized book if it exists in BOOKS
+def require_book(book_id):
+    if book_id not in BOOKS:
+        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+
 # A Pydantic BaseModel to validate a book
 class Book(BaseModel):
     model_config = ConfigDict(strict=True, extra='forbid', str_strip_whitespace=True)
@@ -78,8 +83,7 @@ async def list_books(
 
 @app.get('/books/{book_id}')
 async def get_book(book_id: int):
-    if book_id not in BOOKS:
-        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    require_book(book_id)
     return serialize_book(book_id)
 
 # book: Book is an example of Request Body Parameter (declared using Pydantic model)
@@ -94,14 +98,13 @@ async def post_book(book: Book):
 
 @app.put('/books/{book_id}')
 async def put_book(book_id: int, book: Book):
-    if book_id not in BOOKS:
-        raise HTTPException(status_code=404, detail='Book Does Not Exist')
-    
+    # FastAPI parses and validates the book before even reaching require_book
+    # Then, 404 would happen only when the book is valid first
+    require_book(book_id)
     BOOKS[book_id] = book.model_dump()
     return serialize_book(book_id)
 
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int):
-    if book_id not in BOOKS:
-        raise HTTPException(status_code=404, detail='Book Does Not Exist')
+    require_book(book_id)
     del BOOKS[book_id]
