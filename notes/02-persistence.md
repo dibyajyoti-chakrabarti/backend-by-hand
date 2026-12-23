@@ -1,0 +1,4 @@
+2026-12-24: Lab labs/02-persistence/sqlite_basics.py: connect, CREATE TABLE IF NOT EXISTS, INSERT with ? placeholders, commit, SELECT, fetchall, print. Run twice: the second run printed two rows with ids 1 and 2, so the data survives between runs and each run adds a row.
+2026-12-24: Without IF NOT EXISTS the second run crashed with OperationalError: table books already exists. The script was not idempotent until the clause was added.
+2026-12-24: Gotcha: the insert was written before the create, which only worked because books.db already had the table. A fresh books.db is the real test of statement order.
+2026-12-24: book_id fills itself because the column is INTEGER PRIMARY KEY, an alias for SQLite's rowid. AUTOINCREMENT only stops ids from being reused after deletes. A relative db path resolves against the terminal's current directory, not the script's folder.
