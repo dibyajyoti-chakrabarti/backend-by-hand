@@ -1,6 +1,26 @@
 from fastapi import FastAPI, HTTPException, Depends
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+import sqlite3
+
+# sqlite3 section
+# Create a connection
+conn = sqlite3.connect('bookstore.db')
+
+# Create a books table
+create_books_table_query = '''
+CREATE TABLE IF NOT EXISTS books(
+    book_id INTEGER PRIMARY KEY,
+    title TEXT,
+    author TEXT,
+    year INTEGER,
+    price REAL
+)
+'''
+conn.execute(create_books_table_query)
+
+# Close connection
+conn.close()
 
 # Constants
 BOOKS = {
@@ -34,14 +54,32 @@ curr_id = len(BOOKS)+1
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
-    book = BOOKS[book_id].copy()
-    book['book_id'] = book_id
-    return book
+    conn = sqlite3.connect('bookstore.db')
+    select_book_query = '''
+        SELECT * FROM books
+        WHERE book_id = ?
+    '''
+    conn.row_factory = sqlite3.Row
+    row = conn.execute(select_book_query, (book_id,)).fetchone()
+    conn.close()
+    
+    return dict(row)
 
 # A helper function to raise a 404 if a book doesn't exist in BOOKS, else return the book_id
 # We will use Depends() on this helper
 def require_book(book_id: int):
-    if book_id not in BOOKS:
+    conn = sqlite3.connect('bookstore.db')
+
+    # Try to find the book_id
+    select_query = '''
+        SELECT 1 FROM books
+        WHERE book_id = ?
+    '''
+    row = conn.execute(select_query, (book_id,)).fetchone()
+    conn.close()
+
+    # If the book doesn't exist, cursor returns None
+    if row is None:
         raise HTTPException(status_code=404, detail='Book Does Not Exist')
     return book_id
 
