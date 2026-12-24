@@ -174,4 +174,13 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
 
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int = Depends(require_book)):
-    del BOOKS[book_id]
+    conn = sqlite3.connect('bookstore.db')
+
+    delete_query = '''
+        DELETE FROM books
+        WHERE book_id = ?
+    '''
+    conn.execute(delete_query, (book_id,))
+    conn.commit()
+
+    conn.close()

@@ -10,3 +10,5 @@
 2026-12-24: Still on the dict: GET /books (list), PUT and DELETE bodies. list and PUT are broken until moved. lastrowid is 0 on a cursor with no insert in Python 3.14 (older docs say None), so only read it right after your own INSERT.
 2026-12-24: Moved PUT /books/{book_id} to SQLite: UPDATE books SET title = ?, author = ?, year = ?, price = ? WHERE book_id = ?, with the id last in the tuple, then commit and return serialize_book(book_id). The WHERE is what limits it to one row; without it every row is overwritten.
 2026-12-24: Tested with two books: PUT on id 2 returned the new values, GET 1 was unchanged, GET 2 showed the update, PUT on 999 gave 404 (require_book runs first via Depends).
+2026-12-24: Moved DELETE /books/{book_id} to SQLite: DELETE FROM books WHERE book_id = ?, commit, close, no return so the 204 stays. Tested: DELETE 204, GET 404, repeat DELETE 404.
+2026-12-24: The repeat DELETE is a 404 because require_book runs through Depends before the route body, so the body never runs for a missing id. Open: that makes DELETE not idempotent in status code terms (204 then 404). Decide later whether a repeat delete should be 204.
