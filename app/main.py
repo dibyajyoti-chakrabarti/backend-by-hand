@@ -60,6 +60,7 @@ def serialize_book(book_id):
     '''
     conn.row_factory = sqlite3.Row
     row = conn.execute(select_book_query, (book_id,)).fetchone()
+    
     conn.close()
     
     return dict(row)
@@ -75,6 +76,7 @@ def require_book(book_id: int):
         WHERE book_id = ?
     '''
     row = conn.execute(select_query, (book_id,)).fetchone()
+    
     conn.close()
 
     # If the book doesn't exist, cursor returns None
@@ -140,8 +142,10 @@ async def post_book(book: Book):
     '''
     book_dict = book.model_dump()
     cursor = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],))
+    # Get the id the DB allocated to pass to serialize_book
     curr_row_id = cursor.lastrowid
     conn.commit()
+
     conn.close()
 
     return serialize_book(curr_row_id)
@@ -150,7 +154,22 @@ async def post_book(book: Book):
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
 async def put_book(book: Book, book_id: int = Depends(require_book)):
-    BOOKS[book_id] = book.model_dump()
+    conn = sqlite3.connect('bookstore.db')
+    
+    update_query = '''
+        UPDATE books
+        SET title = ?,
+            author = ?,
+            year = ?,
+            price = ?
+        WHERE book_id = ?
+    '''
+    book_dict = book.model_dump()
+    conn.execute(update_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'], book_id,))
+    conn.commit()
+    
+    conn.close()
+
     return serialize_book(book_id)
 
 @app.delete('/books/{book_id}', status_code=204)
