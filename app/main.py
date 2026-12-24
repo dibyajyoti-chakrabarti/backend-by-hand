@@ -23,26 +23,6 @@ conn.execute(create_books_table_query)
 conn.close()
 
 # Constants
-BOOKS = {
-    1: {
-        'title': 'The Midnight Library',
-        'author': 'Matt Haig',
-        'year': 2020,
-        'price': 14.99,
-    },
-    2: {
-        'title': 'Project Hail Mary',
-        'author': 'Andy Weir',
-        'year': 2021,
-        'price': 18.50,
-    },
-    3: {
-        'title': 'Atomic Habits',
-        'author': 'James Clear',
-        'year': 2018,
-        'price': 16.00,
-    },
-}
 MIN_STRING_LENGTH = 1
 MAX_STRING_LENGTH = 40
 MAX_BOOK_PRICE = 1000000.0
@@ -65,7 +45,7 @@ def serialize_book(book_id):
     
     return dict(row)
 
-# A helper function to raise a 404 if a book doesn't exist in BOOKS, else return the book_id
+# A helper function to raise a 404 if a book doesn't exist in bookstore.db, else return the book_id
 # We will use Depends() on this helper
 def require_book(book_id: int):
     conn = sqlite3.connect('bookstore.db')
@@ -110,7 +90,17 @@ async def list_books(
         skip: int = 0,
         limit: int = 10, # For Pagination
     ):
-    response = [serialize_book(book_id) for book_id in BOOKS]
+    conn = sqlite3.connect('bookstore.db')
+
+    select_all_query = '''
+        SELECT * FROM books
+    '''
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(select_all_query).fetchall()
+
+    conn.close()
+
+    response = [dict(row) for row in rows]
 
     if author is not None:
         response = [entry for entry in response if author.lower() in entry['author'].lower()]
