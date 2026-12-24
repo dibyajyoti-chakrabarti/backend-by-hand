@@ -50,7 +50,6 @@ MIN_BOOK_PRICE = 0.0
 MIN_PUBLISH_YEAR = 1800
 
 app = FastAPI()
-curr_id = len(BOOKS)+1
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
@@ -129,11 +128,23 @@ async def get_book(book_id: int = Depends(require_book)):
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
 async def post_book(book: Book):
-    global curr_id
+    conn = sqlite3.connect('bookstore.db')
 
-    BOOKS[curr_id] = book.model_dump()
-    curr_id+=1
-    return serialize_book(curr_id-1)
+    insert_query = '''
+        INSERT INTO books (
+            title, author, year, price
+        )
+        VALUES (
+            ?, ?, ?, ?
+        )
+    '''
+    book_dict = book.model_dump()
+    cursor = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],))
+    curr_row_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+
+    return serialize_book(curr_row_id)
 
 @app.put('/books/{book_id}')
 # Depends() first checks book_id validity and raises 404 if required
