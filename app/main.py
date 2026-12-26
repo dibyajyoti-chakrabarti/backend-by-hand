@@ -93,18 +93,23 @@ async def list_books(
     ):
     conn = sqlite3.connect('bookstore.db')
 
-    select_all_query = '''
+    select_query = '''
         SELECT * FROM books
     '''
+    select_params = []
+    if author is not None:
+        select_query += f'\nWHERE author LIKE ?'
+        select_params.append(f'%{author}%')
+        
     conn.row_factory = sqlite3.Row
-    rows = conn.execute(select_all_query).fetchall()
+    rows = conn.execute(select_query, tuple(select_params)).fetchall()
 
     conn.close()
 
     response = [dict(row) for row in rows]
 
-    if author is not None:
-        response = [entry for entry in response if author.lower() in entry['author'].lower()]
+    # if author is not None:
+    #     response = [entry for entry in response if author.lower() in entry['author'].lower()]
     if max_price is not None:
         response = [entry for entry in response if entry['price'] <= max_price]
     if min_year is not None:
