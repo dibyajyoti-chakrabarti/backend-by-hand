@@ -81,6 +81,7 @@ class Book(BaseModel):
             raise ValueError('Invalid Publish Year')
         return value
 
+# GET /books
 @app.get('/books')
 async def list_books(
         author: str | None = None,
@@ -112,10 +113,12 @@ async def list_books(
         response = [entry for entry in response if q.lower() in entry['title'].lower() or q.lower() in entry['author'].lower()]
     return response[skip: skip+limit]
 
+# GET /books/{book_id}
 @app.get('/books/{book_id}')
 async def get_book(book_id: int = Depends(require_book)):
     return serialize_book(book_id)
 
+# POST /books
 # book: Book is an example of Request Body Parameter (declared using Pydantic model)
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
@@ -140,6 +143,7 @@ async def post_book(book: Book):
 
     return serialize_book(curr_row_id)
 
+# PUT /books/{book_id}
 @app.put('/books/{book_id}')
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
@@ -162,6 +166,7 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
 
     return serialize_book(book_id)
 
+# DELETE /books/{book_id}
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int = Depends(require_book)):
     conn = sqlite3.connect('bookstore.db')
