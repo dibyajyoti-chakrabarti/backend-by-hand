@@ -96,26 +96,39 @@ async def list_books(
     select_query = '''
         SELECT * FROM books
     '''
+
+    # select_params is the tuple that will fill the ? placeholders in the select_query
+    # where_params will help construct the where query dynamically
     select_params = []
+    where_params = []
+
+    # Each filter dynamically changes the select_query
     if author is not None:
-        select_query += f'\nWHERE author LIKE ?'
         select_params.append(f'%{author}%')
-        
+        where_params.append('author LIKE ?')
+    if max_price is not None:
+        select_params.append(max_price)
+        where_params.append('price <= ?')
+    if min_year is not None:
+        select_params.append(min_year)
+        where_params.append('year >= ?')
+    if q is not None:
+        select_params.append(f'%{q}%')
+        select_params.append(f'%{q}%')
+        # Parenthesize this clause because OR will loose its value otherwise
+        where_params.append('( author LIKE ? OR title LIKE ? )')
+
+    # Attempt to filter only when there is a filter to work with
+    if where_params:
+        select_query += '\nWHERE '+' AND '.join(where_params)
+
+    # Execute the select_query and supply select_params to it
     conn.row_factory = sqlite3.Row
     rows = conn.execute(select_query, tuple(select_params)).fetchall()
 
     conn.close()
 
     response = [dict(row) for row in rows]
-
-    # if author is not None:
-    #     response = [entry for entry in response if author.lower() in entry['author'].lower()]
-    if max_price is not None:
-        response = [entry for entry in response if entry['price'] <= max_price]
-    if min_year is not None:
-        response = [entry for entry in response if entry['year'] >= min_year]
-    if q is not None:
-        response = [entry for entry in response if q.lower() in entry['title'].lower() or q.lower() in entry['author'].lower()]
     return response[skip: skip+limit]
 
 # GET /books/{book_id}

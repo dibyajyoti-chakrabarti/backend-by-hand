@@ -75,7 +75,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 ### 2. Persistence
 
 1. ✅ `sqlite3` from the stdlib: connect, create a table, insert and select in a script.
-2. ⬜ Swap the CRUD dict for SQLite with raw parameterised SQL; try SQL injection against your own code.
+2. ✅ Swap the CRUD dict for SQLite with raw parameterised SQL; try SQL injection against your own code.
 3. ⬜ Transactions: commit, rollback, and what a crash mid-write leaves behind.
 4. ⬜ Move to Postgres: drivers, connection strings, connection pooling.
 5. ⬜ Hand-written migration files, then Alembic.
