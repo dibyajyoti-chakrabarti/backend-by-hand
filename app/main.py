@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 import sqlite3
@@ -88,8 +88,9 @@ async def list_books(
         max_price: float | None = None,
         min_year: int | None = None,
         q: str | None = None,
-        skip: int = 0,
-        limit: int = 10, # For Pagination
+        # Use Query to make sure skip and limit are valid for our API
+        skip: int = Query(default=0, ge=0), # Maps to OFFSET in SQL
+        limit: int = Query(default=10, ge=0, le=100), # Maps to LIMIT in SQL
     ):
     conn = sqlite3.connect('bookstore.db')
 
@@ -113,14 +114,21 @@ async def list_books(
         select_params.append(min_year)
         where_params.append('year >= ?')
     if q is not None:
-        select_params.append(f'%{q}%')
-        select_params.append(f'%{q}%')
+        select_params.extend([f'%{q}%', f'%{q}%'])
         # Parenthesize this clause because OR will loose its value otherwise
         where_params.append('( author LIKE ? OR title LIKE ? )')
 
     # Attempt to filter only when there is a filter to work with
     if where_params:
         select_query += '\nWHERE '+' AND '.join(where_params)
+
+    # Sort the table to ensure consitent delivery of data
+    # Add the limit and skip filters for paging
+    select_query += '''
+        ORDER BY book_id
+        LIMIT ? OFFSET ?
+    '''
+    select_params.extend([limit, skip])
 
     # Execute the select_query and supply select_params to it
     conn.row_factory = sqlite3.Row
@@ -129,7 +137,7 @@ async def list_books(
     conn.close()
 
     response = [dict(row) for row in rows]
-    return response[skip: skip+limit]
+    return response
 
 # GET /books/{book_id}
 @app.get('/books/{book_id}')
