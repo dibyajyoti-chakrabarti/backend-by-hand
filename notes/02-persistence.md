@@ -33,3 +33,5 @@
 2026-12-31: psql via docker exec connected over a Unix socket inside the container with no password used. The Python app will come over TCP and will need the password.
 2026-12-31: Lab labs/02-persistence/postgre_basics.py creates books, inserts and selects in Postgres. Two runs showed ids 1 and 2, so the rows persist on the server.
 2026-12-31: Gotchas: psycopg keeps CREATE TABLE pending until commit, unlike sqlite3. conn.commit without () calls nothing. Placeholders are %s (the driver's style), not ?. zsh needs quotes in pip install "psycopg[binary]".
+2026-12-31: GET /books/{book_id} and the startup table now use Postgres; list, POST, PUT and DELETE are still on SQLite, so they see different books until moved.
+2026-12-31: Gotcha: uvicorn without --reload keeps serving the old code, so a curl can show stale results after an edit.

@@ -2,22 +2,26 @@ from fastapi import FastAPI, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 
-# sqlite3 section
+# psycopg section
 # Create a connection
-conn = sqlite3.connect('bookstore.db')
+connection_string = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
+conn = psycopg.connect(connection_string)
 
 # Create a books table
 create_books_table_query = '''
 CREATE TABLE IF NOT EXISTS books(
-    book_id INTEGER PRIMARY KEY,
+    book_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title TEXT,
     author TEXT,
     year INTEGER,
-    price REAL
+    price DOUBLE PRECISION
 )
 '''
 conn.execute(create_books_table_query)
+conn.commit()
 
 # Close connection
 conn.close()
@@ -33,27 +37,28 @@ app = FastAPI()
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
     select_book_query = '''
         SELECT * FROM books
-        WHERE book_id = ?
+        WHERE book_id = %s
     '''
-    conn.row_factory = sqlite3.Row
-    row = conn.execute(select_book_query, (book_id,)).fetchone()
+    cur = conn.cursor(row_factory=dict_row)
+    cur.execute(select_book_query, (book_id,))
+    row = cur.fetchone()
     
     conn.close()
     
-    return dict(row)
+    return row
 
 # A helper function to raise a 404 if a book doesn't exist in bookstore.db, else return the book_id
 # We will use Depends() on this helper
 def require_book(book_id: int):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
 
     # Try to find the book_id
     select_query = '''
         SELECT 1 FROM books
-        WHERE book_id = ?
+        WHERE book_id = %s
     '''
     row = conn.execute(select_query, (book_id,)).fetchone()
     
