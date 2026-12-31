@@ -37,3 +37,5 @@
 2026-12-31: Gotcha: uvicorn without --reload keeps serving the old code, so a curl can show stale results after an edit.
 2026-12-31: All five routes now use Postgres and sqlite3 is gone from app/main.py. INSERT returns the new id with RETURNING (no lastrowid). ILIKE is needed for case-insensitive search, since LIKE is case sensitive in Postgres.
 2026-12-31: Open: each request opens its own connection (connection pooling is what is left of step 4), and the connection string with its password is written in the code.
+2026-12-31: All five routes in app/main.py now use Postgres through psycopg. Tested: GET one gave 200 and 404, the list with all filters and paging worked, ILIKE keeps search case-insensitive as SQLite's LIKE was. POST reads the new id with RETURNING book_id.
+2026-12-31: Open: GET /books?skip=99999999999999999999 gives a 500, skip has no upper bound. Each request opens and closes its own connection, and a query that raises skips conn.close(). The connection string with the password is hard-coded. Pooling is next.
