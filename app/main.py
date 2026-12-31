@@ -4,10 +4,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 import psycopg
 from psycopg.rows import dict_row
 
+# Constants
+MIN_STRING_LENGTH = 1
+MAX_STRING_LENGTH = 40
+MAX_BOOK_PRICE = 1000000.0
+MIN_BOOK_PRICE = 0.0
+MIN_PUBLISH_YEAR = 1800
+CONNECTION_STRING = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
+
 # psycopg section
 # Create a connection
-connection_string = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
-conn = psycopg.connect(connection_string)
+conn = psycopg.connect(CONNECTION_STRING)
 
 # Create a books table
 create_books_table_query = '''
@@ -25,18 +32,11 @@ conn.commit()
 # Close connection
 conn.close()
 
-# Constants
-MIN_STRING_LENGTH = 1
-MAX_STRING_LENGTH = 40
-MAX_BOOK_PRICE = 1000000.0
-MIN_BOOK_PRICE = 0.0
-MIN_PUBLISH_YEAR = 1800
-
 app = FastAPI()
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
     select_book_query = '''
         SELECT * FROM books
         WHERE book_id = %s
@@ -52,7 +52,7 @@ def serialize_book(book_id):
 # A helper function to raise a 404 if a book doesn't exist in bookstore.db, else return the book_id
 # We will use Depends() on this helper
 def require_book(book_id: int):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
 
     # Try to find the book_id
     select_query = '''
@@ -96,7 +96,7 @@ async def list_books(
         skip: int = Query(default=0, ge=0), # Maps to OFFSET in SQL
         limit: int = Query(default=10, ge=0, le=100), # Maps to LIMIT in SQL
     ):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
 
     select_query = '''
         SELECT * FROM books
@@ -154,7 +154,7 @@ async def get_book(book_id: int = Depends(require_book)):
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
 async def post_book(book: Book):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
 
     # RETURNING can help us get back the book_id which was just set by the DB for the new entry
     insert_query = '''
@@ -181,7 +181,7 @@ async def post_book(book: Book):
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
 async def put_book(book: Book, book_id: int = Depends(require_book)):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
     
     update_query = '''
         UPDATE books
@@ -202,7 +202,7 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
 # DELETE /books/{book_id}
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int = Depends(require_book)):
-    conn = psycopg.connect(connection_string)
+    conn = psycopg.connect(CONNECTION_STRING)
 
     delete_query = '''
         DELETE FROM books
