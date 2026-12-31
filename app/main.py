@@ -16,6 +16,7 @@ CONNECTION_STRING = 'host=localhost port=5432 dbname=postgres user=postgres pass
 # Create a connection
 pool = ConnectionPool(CONNECTION_STRING)
 
+# commit() is now optional since the code auto-commits at the end of a 'with' block
 with pool.connection() as conn:
     # Create a books table
     create_books_table_query = '''
@@ -28,7 +29,6 @@ with pool.connection() as conn:
     )
     '''
     conn.execute(create_books_table_query)
-    conn.commit()
 
 app = FastAPI()
 
@@ -158,7 +158,6 @@ async def post_book(book: Book):
         '''
         book_dict = book.model_dump()
         inserted_row = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],)).fetchone()
-        conn.commit()
 
     if inserted_row is None:
         raise HTTPException(status_code=500, detail='Nothing Returned By Database')
@@ -180,7 +179,6 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
         '''
         book_dict = book.model_dump()
         conn.execute(update_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'], book_id,))
-        conn.commit()
 
     return serialize_book(book_id)
 
@@ -193,4 +191,3 @@ async def delete_book(book_id: int = Depends(require_book)):
             WHERE book_id = %s
         '''
         conn.execute(delete_query, (book_id,))
-        conn.commit()
