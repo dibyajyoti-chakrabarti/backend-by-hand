@@ -39,3 +39,6 @@
 2026-12-31: Open: each request opens its own connection (connection pooling is what is left of step 4), and the connection string with its password is written in the code.
 2026-12-31: All five routes in app/main.py now use Postgres through psycopg. Tested: GET one gave 200 and 404, the list with all filters and paging worked, ILIKE keeps search case-insensitive as SQLite's LIKE was. POST reads the new id with RETURNING book_id.
 2026-12-31: Open: GET /books?skip=99999999999999999999 gives a 500, skip has no upper bound. Each request opens and closes its own connection, and a query that raises skips conn.close(). The connection string with the password is hard-coded. Pooling is next.
+2026-12-31: app/main.py now borrows from one ConnectionPool. Lab pool_rollback.py: insert then raise inside "with pool.connection()", and the row was not saved, so the pool rolls back on an exception. A block that ends cleanly commits, which makes the explicit commit() calls optional.
+2026-12-31: Gotcha: a bare except hid a wrong placeholder, which would have made the rollback test look like it passed for the wrong reason. Print the error.
+2026-12-31: commit() makes everything pending at that moment permanent, not just the first statement: execute 1, execute 2, commit() saves both. A rollback after a commit cannot undo what was committed.

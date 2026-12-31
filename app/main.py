@@ -1,7 +1,6 @@
 from fastapi import FastAPI, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
