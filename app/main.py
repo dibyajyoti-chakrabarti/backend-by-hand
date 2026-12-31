@@ -1,7 +1,6 @@
 from fastapi import FastAPI, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-import sqlite3
 import psycopg
 from psycopg.rows import dict_row
 
@@ -97,7 +96,7 @@ async def list_books(
         skip: int = Query(default=0, ge=0), # Maps to OFFSET in SQL
         limit: int = Query(default=10, ge=0, le=100), # Maps to LIMIT in SQL
     ):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
 
     select_query = '''
         SELECT * FROM books
@@ -111,17 +110,17 @@ async def list_books(
     # Each filter dynamically changes the select_query
     if author is not None:
         select_params.append(f'%{author}%')
-        where_params.append('author LIKE ?')
+        where_params.append('author ILIKE %s')
     if max_price is not None:
         select_params.append(max_price)
-        where_params.append('price <= ?')
+        where_params.append('price <= %s')
     if min_year is not None:
         select_params.append(min_year)
-        where_params.append('year >= ?')
+        where_params.append('year >= %s')
     if q is not None:
         select_params.extend([f'%{q}%', f'%{q}%'])
         # Parenthesize this clause because OR will loose its value otherwise
-        where_params.append('( author LIKE ? OR title LIKE ? )')
+        where_params.append('( author ILIKE %s OR title ILIKE %s )')
 
     # Attempt to filter only when there is a filter to work with
     if where_params:
@@ -131,17 +130,18 @@ async def list_books(
     # Add the limit and skip filters for paging
     select_query += '''
         ORDER BY book_id
-        LIMIT ? OFFSET ?
+        LIMIT %s OFFSET %s
     '''
     select_params.extend([limit, skip])
 
     # Execute the select_query and supply select_params to it
-    conn.row_factory = sqlite3.Row
-    rows = conn.execute(select_query, tuple(select_params)).fetchall()
+    cur = conn.cursor(row_factory=dict_row)
+    cur.execute(select_query, tuple(select_params))
+    rows = cur.fetchall()
 
     conn.close()
 
-    response = [dict(row) for row in rows]
+    response = [row for row in rows]
     return response
 
 # GET /books/{book_id}
@@ -154,40 +154,42 @@ async def get_book(book_id: int = Depends(require_book)):
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
 async def post_book(book: Book):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
 
+    # RETURNING can help us get back the book_id which was just set by the DB for the new entry
     insert_query = '''
         INSERT INTO books (
             title, author, year, price
         )
         VALUES (
-            ?, ?, ?, ?
+            %s, %s, %s, %s
         )
+        RETURNING book_id
     '''
     book_dict = book.model_dump()
-    cursor = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],))
-    # Get the id the DB allocated to pass to serialize_book
-    curr_row_id = cursor.lastrowid
+    inserted_row = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],)).fetchone()
     conn.commit()
 
     conn.close()
 
-    return serialize_book(curr_row_id)
+    if inserted_row is None:
+        raise HTTPException(status_code=500, detail='Nothing Returned By Database')
+    return serialize_book(inserted_row[0])
 
 # PUT /books/{book_id}
 @app.put('/books/{book_id}')
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
 async def put_book(book: Book, book_id: int = Depends(require_book)):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
     
     update_query = '''
         UPDATE books
-        SET title = ?,
-            author = ?,
-            year = ?,
-            price = ?
-        WHERE book_id = ?
+        SET title = %s,
+            author = %s,
+            year = %s,
+            price = %s
+        WHERE book_id = %s
     '''
     book_dict = book.model_dump()
     conn.execute(update_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'], book_id,))
@@ -200,11 +202,11 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
 # DELETE /books/{book_id}
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int = Depends(require_book)):
-    conn = sqlite3.connect('bookstore.db')
+    conn = psycopg.connect(connection_string)
 
     delete_query = '''
         DELETE FROM books
-        WHERE book_id = ?
+        WHERE book_id = %s
     '''
     conn.execute(delete_query, (book_id,))
     conn.commit()

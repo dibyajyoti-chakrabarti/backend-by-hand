@@ -35,3 +35,5 @@
 2026-12-31: Gotchas: psycopg keeps CREATE TABLE pending until commit, unlike sqlite3. conn.commit without () calls nothing. Placeholders are %s (the driver's style), not ?. zsh needs quotes in pip install "psycopg[binary]".
 2026-12-31: GET /books/{book_id} and the startup table now use Postgres; list, POST, PUT and DELETE are still on SQLite, so they see different books until moved.
 2026-12-31: Gotcha: uvicorn without --reload keeps serving the old code, so a curl can show stale results after an edit.
+2026-12-31: All five routes now use Postgres and sqlite3 is gone from app/main.py. INSERT returns the new id with RETURNING (no lastrowid). ILIKE is needed for case-insensitive search, since LIKE is case sensitive in Postgres.
+2026-12-31: Open: each request opens its own connection (connection pooling is what is left of step 4), and the connection string with its password is written in the code.
