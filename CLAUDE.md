@@ -48,6 +48,10 @@ developer.
 5. **Backend only.** No frontend. Testing is done by the developer with curl
    and Postman.
 
+Exception (decided 2026-12-31): shell and tool commands (docker, psql, curl and
+the like) are not part of the challenge. Give them complete and ready to run,
+with a short note on what they do. The developer still runs them.
+
 ## When the developer asks for code
 
 Refuse, and warn them firmly and directly — for example:
