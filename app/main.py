@@ -1,8 +1,6 @@
 from fastapi import FastAPI, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
 from sqlalchemy import create_engine, select, or_
 
@@ -12,7 +10,6 @@ MAX_STRING_LENGTH = 40
 MAX_BOOK_PRICE = 1000000.0
 MIN_BOOK_PRICE = 0.0
 MIN_PUBLISH_YEAR = 1800
-CONNECTION_STRING = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
 DB_URL = 'postgresql+psycopg://postgres:bbh-dev@localhost:5432/postgres'
 
 # A BookRow class for ORM
@@ -33,38 +30,34 @@ class BookRow(Base):
 # echo=True helps us see server ORM logs
 engine = create_engine(DB_URL, echo=True)
 
-# A pool of PostgreSQL connections to be shared
-pool = ConnectionPool(CONNECTION_STRING)
-
 app = FastAPI()
 
-# A helper function to help give a standardized response
-def serialize_book(book_id):
-    with Session(engine) as session:
-        row = session.get(BookRow, book_id)
-
-    if row is None:
-        raise HTTPException(status_code=500, detail='Nothing Returned By Database')
-    
+# A helper function to return a dict version of a book
+def book_to_dict(book_row: BookRow):
     return {
-        'book_id': row.book_id,
-        'title': row.title,
-        'author': row.author,
-        'year': row.year,
-        'price': row.price,
-        'isbn': row.isbn
+        'book_id': book_row.book_id,
+        'title': book_row.title,
+        'author': book_row.author,
+        'year': book_row.year,
+        'price': book_row.price,
+        'isbn': book_row.isbn
     }
+
+def get_session():
+    with Session(engine) as session:
+        # yield hands the session to the route and pauses the function
+        # When the request is finished, it resumes- leaving the with block, closing the session
+        yield session
 
 # A helper function to raise a 404 if a book doesn't exist in bookstore.db, else return the book_id
 # We will use Depends() on this helper
-def require_book(book_id: int):
-    with Session(engine) as session:
-        row = session.get(BookRow, book_id)
+def require_book(book_id: int, session: Session = Depends(get_session)):
+    book_row = session.get(BookRow, book_id)
 
     # If the book doesn't exist, cursor returns None
-    if row is None:
+    if book_row is None:
         raise HTTPException(status_code=404, detail='Book Does Not Exist')
-    return book_id
+    return book_row
 
 # A Pydantic BaseModel to validate a book
 class Book(BaseModel):
@@ -110,69 +103,49 @@ async def list_books(
 
     # Now SELECT with the correct query
     with Session(engine) as session:
-        books = session.scalars(query).all()
+        book_rows = session.scalars(query).all()
 
-    # If you were to return the following, you would be running into a N+1 query problem
-    # return [serialize_book(book.book_id) for book in books]
-    return [{
-        'book_id': book.book_id,
-        'title': book.title,
-        'author': book.author,
-        'year': book.year,
-        'price': book.price,
-        'isbn': book.isbn
-    } for book in books]
+    return [book_to_dict(book_row) for book_row in book_rows]
 
 # GET /books/{book_id}
 @app.get('/books/{book_id}')
-async def get_book(book_id: int = Depends(require_book)):
-    return serialize_book(book_id)
+async def get_book(book_row: BookRow = Depends(require_book)):
+    return book_to_dict(book_row)
 
 # POST /books
 # book: Book is an example of Request Body Parameter (declared using Pydantic model)
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
-async def post_book(book: Book):
+async def post_book(book: Book, session: Session = Depends(get_session)):
     book_dict = book.model_dump()
-    with Session(engine) as session:
-        new_book = BookRow(
-            title = book_dict['title'],
-            author = book_dict['author'],
-            year = book_dict['year'], 
-            price = book_dict['price']
-        )
-        session.add(new_book)
-        session.commit()
-        new_id = new_book.book_id
+    new_book = BookRow(
+        title = book_dict['title'],
+        author = book_dict['author'],
+        year = book_dict['year'], 
+        price = book_dict['price']
+    )
+    session.add(new_book)
+    session.commit()
 
-    return serialize_book(new_id)
+    return book_to_dict(new_book)
 
 # PUT /books/{book_id}
 @app.put('/books/{book_id}')
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
-async def put_book(book: Book, book_id: int = Depends(require_book)):
+async def put_book(book: Book, book_row: BookRow = Depends(require_book), session: Session = Depends(get_session)):
     book_dict = book.model_dump()
-    with Session(engine) as session:
-        book_to_update = session.get(BookRow, book_id)
-        if book_to_update is None:
-            raise HTTPException(status_code=500, detail='Nothing Returned By Database')
-        
-        book_to_update.title = book_dict['title']
-        book_to_update.author = book_dict['author']
-        book_to_update.year = book_dict['year']
-        book_to_update.price = book_dict['price']
-        session.commit()
+    
+    book_row.title = book_dict['title']
+    book_row.author = book_dict['author']
+    book_row.year = book_dict['year']
+    book_row.price = book_dict['price']
+    session.commit()
 
-    return serialize_book(book_id)
+    return book_to_dict(book_row)
 
 # DELETE /books/{book_id}
 @app.delete('/books/{book_id}', status_code=204)
-async def delete_book(book_id: int = Depends(require_book)):
-    with Session(engine) as session:
-        book_to_delete = session.get(BookRow, book_id)
-        if book_to_delete is None:
-            raise HTTPException(status_code=500, detail='Nothing Returned By Database')
-        
-        session.delete(book_to_delete)
-        session.commit()
+async def delete_book(book_row: BookRow = Depends(require_book), session: Session = Depends(get_session)):
+    session.delete(book_row)
+    session.commit()
