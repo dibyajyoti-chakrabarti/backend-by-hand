@@ -63,3 +63,5 @@
 2027-01-01: GET /books/{book_id} now uses the ORM. One request runs two identical SELECTs, one in require_book and one in serialize_book, because each opens its own Session. A server without --reload kept serving old code and hid a missing isbn key.
 2027-01-01: GET /books/{book_id} moved to the ORM as BookRow, beside the Pydantic Book. One request runs two SELECTs, because require_book and serialize_book open separate sessions and a session only remembers the objects it loaded itself.
 2027-01-01: POST /books on the ORM. Without commit() the Session discards the insert. The log shows INSERT ... RETURNING books.book_id, so SQLAlchemy gets the new id the same way my raw SQL did.
+2027-01-01: PUT on the ORM has no UPDATE query: load, assign, commit. Sending the same PUT twice sent no UPDATE the second time, because the Session compares with what it loaded and nothing had changed.
+2027-01-01: POST and PUT moved to the ORM. PUT loads the object, assigns the new values and commits; the session compares with what it loaded and sends UPDATE only for what changed, so an identical second PUT sends no UPDATE.

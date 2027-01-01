@@ -44,7 +44,7 @@ def serialize_book(book_id):
         row = session.get(BookRow, book_id)
 
     if row is None:
-        raise HTTPException(status_code=404, detail='Nothing Returned By Database')
+        raise HTTPException(status_code=500, detail='Nothing Returned By Database')
     
     return {
         'book_id': row.book_id,
@@ -169,17 +169,17 @@ async def post_book(book: Book):
 # Depends() first checks book_id validity and raises 404 if required
 # book: Book raises 422 after that if json object is malformed
 async def put_book(book: Book, book_id: int = Depends(require_book)):
-    with pool.connection() as conn:
-        update_query = '''
-            UPDATE books
-            SET title = %s,
-                author = %s,
-                year = %s,
-                price = %s
-            WHERE book_id = %s
-        '''
-        book_dict = book.model_dump()
-        conn.execute(update_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'], book_id,))
+    book_dict = book.model_dump()
+    with Session(engine) as session:
+        book_to_update = session.get(BookRow, book_id)
+        if book_to_update is None:
+            raise HTTPException(status_code=500, detail='Nothing Returned By Database')
+        
+        book_to_update.title = book_dict['title']
+        book_to_update.author = book_dict['author']
+        book_to_update.year = book_dict['year']
+        book_to_update.price = book_dict['price']
+        session.commit()
 
     return serialize_book(book_id)
 
