@@ -53,3 +53,4 @@
 2027-01-01: Broken 003 test on migtest. With one transaction for the whole run, 003 failing also undid 002. With conn.commit() after each file and its record, 002 stayed and 003 left no trace. "with" commits only once, at the end of the block.
 2027-01-01: Alembic 1.20.1 connected to an empty alembictest database. "alembic current" showed no revision and created no table.
 2027-01-01: Open: migrate.py uses Path('migrations'), so run from another folder it finds nothing and says nothing.
+2027-01-01: First Alembic revision (books) on alembictest. upgrade head built books and stored the revision ID in alembic_version. downgrade base dropped books and left alembic_version with no rows. head is the newest revision, base is before the first one.
