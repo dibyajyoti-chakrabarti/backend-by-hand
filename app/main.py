@@ -12,23 +12,8 @@ MIN_BOOK_PRICE = 0.0
 MIN_PUBLISH_YEAR = 1800
 CONNECTION_STRING = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
 
-# psycopg section
-# Create a connection
+# A pool of PostgreSQL connections to be shared
 pool = ConnectionPool(CONNECTION_STRING)
-
-# commit() is now optional since the code auto-commits at the end of a 'with' block
-with pool.connection() as conn:
-    # Create a books table
-    create_books_table_query = '''
-    CREATE TABLE IF NOT EXISTS books(
-        book_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-        title TEXT,
-        author TEXT,
-        year INTEGER,
-        price DOUBLE PRECISION
-    )
-    '''
-    conn.execute(create_books_table_query)
 
 app = FastAPI()
 

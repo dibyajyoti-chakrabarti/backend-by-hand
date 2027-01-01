@@ -44,3 +44,10 @@
 2026-12-31: commit() makes everything pending at that moment permanent, not just the first statement: execute 1, execute 2, commit() saves both. A rollback after a commit cannot undo what was committed.
 2026-12-31: Replaced per-request connect and close with a psycopg_pool ConnectionPool. pool.connection() gives the connection back when the block ends, commits on success and rolls back on an exception, so a failing query no longer leaks it. pg_stat_activity showed the connections staying open and idle between requests.
 2026-12-31: Open: the pool is never closed at shutdown (FastAPI lifespan), and the async def routes make blocking database calls on the event loop.
+2027-01-01: Open: the pg_sleep experiment is not done yet.
+2027-01-01: migrations/001_create_books.sql now holds the table and app startup no longer creates it. On an empty migtest database it built books; a second run only printed "already exists, skipping". The database kept no record that the file had run.
+2027-01-01: By hand in migtest: schema_migrations (filename TEXT PRIMARY KEY, time TIMESTAMPTZ DEFAULT now()). Inserting the same filename twice gave a duplicate key error. The stored name must match the file exactly, .sql included.
+2027-01-01: migrate.py applies each unrecorded file in name order and inserts its name on the same connection. First run applied 002_create_test.sql, second skipped it. Before the INSERT was added it "applied" on every run, hidden by IF NOT EXISTS.
+2027-01-01: migrate.py now creates schema_migrations itself (without it a new database failed with UndefinedTable). On the real database 001 applied once then skipped, and GET /books/1 still returned 200.
+2027-01-01: 002_add_isbn.sql (ALTER TABLE books ADD COLUMN isbn TEXT) applied to the real database. Old rows show "isbn": null with no app change, because the routes use SELECT *. Open: POST and PUT cannot set isbn yet.
+2027-01-01: Broken 003 test on migtest. With one transaction for the whole run, 003 failing also undid 002. With conn.commit() after each file and its record, 002 stayed and 003 left no trace. "with" commits only once, at the end of the block.

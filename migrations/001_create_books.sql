@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS books(
+    book_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    title TEXT,
+    author TEXT,
+    year INTEGER,
+    price DOUBLE PRECISION
+);
