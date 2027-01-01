@@ -1,73 +1,240 @@
-2026-12-24: Lab labs/02-persistence/sqlite_basics.py: connect, CREATE TABLE IF NOT EXISTS, INSERT with ? placeholders, commit, SELECT, fetchall, print. Run twice: the second run printed two rows with ids 1 and 2, so the data survives between runs and each run adds a row.
-2026-12-24: Without IF NOT EXISTS the second run crashed with OperationalError: table books already exists. The script was not idempotent until the clause was added.
-2026-12-24: Gotcha: the insert was written before the create, which only worked because books.db already had the table. A fresh books.db is the real test of statement order.
-2026-12-24: book_id fills itself because the column is INTEGER PRIMARY KEY, an alias for SQLite's rowid. AUTOINCREMENT only stops ids from being reused after deletes. A relative db path resolves against the terminal's current directory, not the script's folder.
-2026-12-24: Moved GET /books/{book_id} to SQLite. app/main.py creates the books table at import (top-level connect, CREATE TABLE IF NOT EXISTS, close). require_book now runs SELECT 1 ... WHERE book_id = ? and raises 404 on fetchone() returning None. serialize_book reads the row with row_factory = sqlite3.Row and returns dict(row). Curled 1 (200), 2 (404, only in the old dict), 999 (404).
-2026-12-24: Gotchas: a cursor is never None, only fetchone() returns None. fetchone() must run before conn.close(), though a fetched row stays usable after close. The db path is relative to where uvicorn starts, so bookstore.db went to app/ when started from there. Always start from the repo root.
-2026-12-24: Known broken until moved off the dict: GET /books (dict(None) on ids 2 and 3), POST (writes dict, serialize_book reads db), PUT (require_book 404s for ids not in db). Open: each route opens its own connection for now, and get_book does two lookups (require_book then serialize_book).
-2026-12-24: Moved POST /books to SQLite: INSERT with ? placeholders (tuple order must match the column list, book_id left out), commit, then cursor.lastrowid read before close and passed to serialize_book. curr_id is gone. lastrowid is the id of the row just inserted, so no -1.
-2026-12-24: Tested: POST gave 201 with book_id 2, restarted uvicorn, GET /books/2 returned the same book. First real proof of persistence across a restart.
-2026-12-24: Still on the dict: GET /books (list), PUT and DELETE bodies. list and PUT are broken until moved. lastrowid is 0 on a cursor with no insert in Python 3.14 (older docs say None), so only read it right after your own INSERT.
-2026-12-24: Moved PUT /books/{book_id} to SQLite: UPDATE books SET title = ?, author = ?, year = ?, price = ? WHERE book_id = ?, with the id last in the tuple, then commit and return serialize_book(book_id). The WHERE is what limits it to one row; without it every row is overwritten.
-2026-12-24: Tested with two books: PUT on id 2 returned the new values, GET 1 was unchanged, GET 2 showed the update, PUT on 999 gave 404 (require_book runs first via Depends).
-2026-12-24: Moved DELETE /books/{book_id} to SQLite: DELETE FROM books WHERE book_id = ?, commit, close, no return so the 204 stays. Tested: DELETE 204, GET 404, repeat DELETE 404.
-2026-12-24: The repeat DELETE is a 404 because require_book runs through Depends before the route body, so the body never runs for a missing id. Open: that makes DELETE not idempotent in status code terms (204 then 404). Decide later whether a repeat delete should be 204.
-2026-12-24: Moved GET /books to SQLite, pass 1: one SELECT * with fetchall and row_factory = sqlite3.Row, then [dict(row) for row in rows]. The Python filters (author, max_price, min_year, q) and the skip/limit slice are unchanged. One connection for the whole list, not one per book. Tested with five books: no params and each filter gave the right results.
-2026-12-24: The BOOKS dict is deleted and every route now reads and writes bookstore.db. Pass 2 still open: push the filters and paging into SQL (WHERE, LIKE, LIMIT, OFFSET), so the database does the filtering instead of Python loading every row.
-2026-12-24: All five routes now use SQLite and the BOOKS dict is gone. Filtering and pagination still happen in Python after fetching every row. Next: filtering in SQL, starting with author, including an SQL injection experiment.
-2026-12-26: Moved the author filter into SQL twice. First with an f-string (WHERE author LIKE '%{author}%'), then with LIKE ? and the % signs added to the value in Python, passed as the parameters.
-2026-12-26: Injection test with author=' OR 1=1 --. The f-string built WHERE author LIKE '%' OR 1=1 --%' and returned all 5 books: the quote closed the text early, OR 1=1 is always true, -- commented out the rest. With ? the same input returned [] because it is searched as literal text. The SQL and the parameters travel separately, so the value is never read as SQL.
-2026-12-26: Gotchas: LIKE has no IS before it. A ? inside quotes is a literal character, not a placeholder. An empty parameter list is fine when the query has no ?. Tuples cannot be appended to, so build a list first.
-2026-12-26: Moved author, max_price, min_year and q into SQL. Two lists: one of condition strings (author LIKE ?) and one of values. The conditions are joined with AND and WHERE is added once, only if the list is not empty. q is wrapped in parentheses, (author LIKE ? OR title LIKE ?), because AND binds tighter than OR and q would otherwise loosen the other filters.
-2026-12-26: Tested: author=weir with max_price=15 gave book 5, q=the with min_year=2015 gave book 1 only, no filters gave all 5, and the injection string in q gave []. skip and limit are still sliced in Python. Gotchas: a value passed to ? gets no quotes of its own, only the % signs; the placeholder text and the values list must stay in the same order.
-2026-12-26: All filters now build one WHERE: collect conditions and parameters side by side, join with AND, keep the title OR author pair in parentheses. Only fixed text goes into the SQL string, every user value goes through ?.
-2026-12-26: Moved paging into SQL: ORDER BY book_id LIMIT ? OFFSET ?, after the WHERE, with limit first and then skip in the values list. Without ORDER BY the database promises no row order, so pages could overlap or skip books. The Python slice is gone.
-2026-12-26: SQLite treats a negative LIMIT as no limit, and a negative OFFSET as 0. Query(ge=0) on skip and Query(ge=0, le=100) on limit make FastAPI reject bad values with a 422 before the route runs. Tested: limit=-1, skip=-1 and limit=101 all gave 422, skip=1&limit=2 gave books 2 and 3. The defaults only apply when the parameter is missing, bad values are not reset to them.
-2026-12-26: Paging is in SQL (ORDER BY book_id, LIMIT ? OFFSET ?), with skip and limit bounded by Query. Open: an integer too big for SQLite (huge skip, min_year or book_id) should give a 500, not yet tested.
-2026-12-28: Crash lab in labs/02-persistence/transactions.py with its own transactions.db: create table, insert A, raise ValueError, insert B, commit. I predicted one book would survive. Result: the table was empty, so A was lost too.
-2026-12-28: Then I added commit() right after A, deleted the db and ran again. Only A survived. In my words: a query goes to a pending state and becomes persistent only when committed. If the script crashes while it is pending, it is thrown away.
-2026-12-28: Detail: only data changes (INSERT, UPDATE, DELETE) start a pending transaction in Python's default mode. CREATE TABLE ran outside one, so the table stayed even though A was lost. Open: rollback() is not tried yet.
-2026-12-28: Rollback lab in transactions.py: insert A, raise, insert B inside a try, and conn.rollback() in the except. After the block I inserted C and committed. Only C was saved (with id 1, since A's id was never used). The exception was caught, so the script and the connection kept working.
-2026-12-28: Then the same with with conn: around A, raise and B, and the try/except outside it. Same result, only C. In my words: rollback throws away pending changes, and with conn: does it automatically. It also commits when the block succeeds, and it does not close the connection.
-2026-12-31: Postgres 18 runs in Docker as bbh-postgres on 127.0.0.1:5432, data in the pgdata volume mounted at /var/lib/postgresql (that path is inside the container; on the host it is under /var/lib/docker/volumes/pgdata/_data). The image is the template, the container is the running server, the volume keeps the data if the container is deleted.
-2026-12-31: psql via docker exec connected over a Unix socket inside the container with no password used. The Python app will come over TCP and will need the password.
-2026-12-31: Lab labs/02-persistence/postgre_basics.py creates books, inserts and selects in Postgres. Two runs showed ids 1 and 2, so the rows persist on the server.
-2026-12-31: Gotchas: psycopg keeps CREATE TABLE pending until commit, unlike sqlite3. conn.commit without () calls nothing. Placeholders are %s (the driver's style), not ?. zsh needs quotes in pip install "psycopg[binary]".
-2026-12-31: GET /books/{book_id} and the startup table now use Postgres; list, POST, PUT and DELETE are still on SQLite, so they see different books until moved.
-2026-12-31: Gotcha: uvicorn without --reload keeps serving the old code, so a curl can show stale results after an edit.
-2026-12-31: All five routes now use Postgres and sqlite3 is gone from app/main.py. INSERT returns the new id with RETURNING (no lastrowid). ILIKE is needed for case-insensitive search, since LIKE is case sensitive in Postgres.
-2026-12-31: Open: each request opens its own connection (connection pooling is what is left of step 4), and the connection string with its password is written in the code.
-2026-12-31: All five routes in app/main.py now use Postgres through psycopg. Tested: GET one gave 200 and 404, the list with all filters and paging worked, ILIKE keeps search case-insensitive as SQLite's LIKE was. POST reads the new id with RETURNING book_id.
-2026-12-31: Open: GET /books?skip=99999999999999999999 gives a 500, skip has no upper bound. Each request opens and closes its own connection, and a query that raises skips conn.close(). The connection string with the password is hard-coded. Pooling is next.
-2026-12-31: app/main.py now borrows from one ConnectionPool. Lab pool_rollback.py: insert then raise inside "with pool.connection()", and the row was not saved, so the pool rolls back on an exception. A block that ends cleanly commits, which makes the explicit commit() calls optional.
-2026-12-31: Gotcha: a bare except hid a wrong placeholder, which would have made the rollback test look like it passed for the wrong reason. Print the error.
-2026-12-31: commit() makes everything pending at that moment permanent, not just the first statement: execute 1, execute 2, commit() saves both. A rollback after a commit cannot undo what was committed.
-2026-12-31: Replaced per-request connect and close with a psycopg_pool ConnectionPool. pool.connection() gives the connection back when the block ends, commits on success and rolls back on an exception, so a failing query no longer leaks it. pg_stat_activity showed the connections staying open and idle between requests.
-2026-12-31: Open: the pool is never closed at shutdown (FastAPI lifespan), and the async def routes make blocking database calls on the event loop.
-2027-01-01: Open: the pg_sleep experiment is not done yet.
-2027-01-01: migrations/001_create_books.sql now holds the table and app startup no longer creates it. On an empty migtest database it built books; a second run only printed "already exists, skipping". The database kept no record that the file had run.
-2027-01-01: By hand in migtest: schema_migrations (filename TEXT PRIMARY KEY, time TIMESTAMPTZ DEFAULT now()). Inserting the same filename twice gave a duplicate key error. The stored name must match the file exactly, .sql included.
-2027-01-01: migrate.py applies each unrecorded file in name order and inserts its name on the same connection. First run applied 002_create_test.sql, second skipped it. Before the INSERT was added it "applied" on every run, hidden by IF NOT EXISTS.
-2027-01-01: migrate.py now creates schema_migrations itself (without it a new database failed with UndefinedTable). On the real database 001 applied once then skipped, and GET /books/1 still returned 200.
-2027-01-01: 002_add_isbn.sql (ALTER TABLE books ADD COLUMN isbn TEXT) applied to the real database. Old rows show "isbn": null with no app change, because the routes use SELECT *. Open: POST and PUT cannot set isbn yet.
-2027-01-01: Broken 003 test on migtest. With one transaction for the whole run, 003 failing also undid 002. With conn.commit() after each file and its record, 002 stayed and 003 left no trace. "with" commits only once, at the end of the block.
-2027-01-01: Alembic 1.20.1 connected to an empty alembictest database. "alembic current" showed no revision and created no table.
-2027-01-01: Open: migrate.py uses Path('migrations'), so run from another folder it finds nothing and says nothing.
-2027-01-01: First Alembic revision (books) on alembictest. upgrade head built books and stored the revision ID in alembic_version. downgrade base dropped books and left alembic_version with no rows. head is the newest revision, base is before the first one.
-2027-01-01: First Alembic revision (create books) with raw SQL in op.execute. After upgrade head then downgrade base on alembictest, books was gone and alembic_version remained with no rows. An empty alembic_version means no revision applied.
-2027-01-01: Second revision (isbn). My downgrade() built the SQL but never called op.execute, so Alembic recorded the step back while the column stayed. alembic stamp head fixed the record without running SQL, then downgrade -1 removed only isbn.
-2027-01-01: Second revision adds isbn; its down_revision is the first revision's ID, which is the chain. After upgrade head and downgrade -1, isbn was gone, books stayed, and alembic_version pointed at the first revision.
-2027-01-01: Moved the real database to Alembic with stamp head (records the revision without running it), then upgrade head did nothing. Removed migrate.py, migrations/ and the schema_migrations table, so only Alembic tracks the schema.
-2027-01-01: Real database adopted with alembic stamp head (records the revision without running it). migrate.py, migrations/ and schema_migrations removed; Alembic is now the only migration tool. Open: the database password is hard-coded in app/main.py and alembic.ini.
-2027-01-01: ORM (SQLAlchemy). A Book class describes the existing books table and session.get(Book, 1) fetches by primary key, returning None if missing. The logged SELECT names every column from the class instead of SELECT *. Revision 2fb26a86c250 made title, author, year and price NOT NULL; isbn stays nullable because POST does not set it.
-2027-01-01: GET /books/{book_id} now uses the ORM. One request runs two identical SELECTs, one in require_book and one in serialize_book, because each opens its own Session. A server without --reload kept serving old code and hid a missing isbn key.
-2027-01-01: GET /books/{book_id} moved to the ORM as BookRow, beside the Pydantic Book. One request runs two SELECTs, because require_book and serialize_book open separate sessions and a session only remembers the objects it loaded itself.
-2027-01-01: POST /books on the ORM. Without commit() the Session discards the insert. The log shows INSERT ... RETURNING books.book_id, so SQLAlchemy gets the new id the same way my raw SQL did.
-2027-01-01: PUT on the ORM has no UPDATE query: load, assign, commit. Sending the same PUT twice sent no UPDATE the second time, because the Session compares with what it loaded and nothing had changed.
-2027-01-01: POST and PUT moved to the ORM. PUT loads the object, assigns the new values and commits; the session compares with what it loaded and sends UPDATE only for what changed, so an identical second PUT sends no UPDATE.
-2027-01-01: DELETE on the ORM is session.get, session.delete, commit. Writing session.delete without calling it did nothing and raised no error. Tested: 204, then 404.
-2027-01-01: List route on the ORM with select() and chained where(). Passing a BookRow to serialize_book failed, and calling it per book would have been N+1 queries, so the dicts are built from the loaded objects (one SELECT). Values appear only as parameters in the log, and the injection string returned [].
-2027-01-01: All five routes use the ORM. The list route builds a select() with where, or_, ilike, order_by, limit and offset, and the values still travel as parameters, so the injection string returns []. Calling serialize_book for each row would have been the N+1 query problem (1 query for the list, then 1 per book).
-2027-01-02: get_session is a yield dependency, one Session per request. require_book returns the loaded BookRow, so GET, PUT and DELETE no longer load the book twice. book_id still comes from the path because FastAPI reads the dependency's own parameters. Tested: PUT 200, DELETE 204 then 404.
-2027-01-02: One session per request with a yield dependency. require_book returns the loaded object and FastAPI calls get_session once per request, so GET, PUT and DELETE work on that same object with no second lookup. The psycopg pool is removed; the engine pools connections itself.
-2027-01-02: Component 2 done. Carried over, not blocking: async def routes make blocking database calls, skip has no upper bound, the database password is hard-coded in app/main.py and alembic.ini.
+# Component 2: Persistence
+
+The books API moved from a dict in memory to a real database: SQLite with raw SQL, then
+Postgres, then migrations, then an ORM. The app is `app/main.py`, the migrations are in
+`alembic/versions/`, and the experiments are in `labs/02-persistence/`.
+
+## The short version
+
+- A change is only pending until `commit()`. A crash before that throws it away.
+- Never build SQL out of user input. Send values separately, as parameters.
+- Without `ORDER BY`, the database promises no order, so pages can overlap or skip rows.
+- Borrow connections from a pool instead of opening one per request.
+- A schema change needs a record that it ran. That is what a migration tool adds.
+- An ORM still sends SQL. Turn on its log and read it.
+- Use one session per request, so everything in that request works on the same object.
+
+## 1. First steps with SQLite
+
+The first script connects, creates a table, inserts a row, commits and selects. The second
+run printed two rows, with ids 1 and 2, so the data survives between runs.
+
+- Without `IF NOT EXISTS`, the second run crashed: `table books already exists`.
+- The insert was once written before the create. It only worked because `books.db` already
+  had the table. A fresh database file is the real test of statement order.
+- `book_id` fills itself, because `INTEGER PRIMARY KEY` is an alias for SQLite's `rowid`.
+  `AUTOINCREMENT` only stops ids from being reused after deletes.
+
+## 2. Moving the routes off the dict
+
+The five routes moved one at a time, and the ones still on the dict stayed broken until
+their turn.
+
+| Route | SQL | Worth remembering |
+|---|---|---|
+| GET one | `SELECT ... WHERE book_id = ?` | `row_factory = sqlite3.Row` lets a row become a dict |
+| GET list | `SELECT *`, then `fetchall()` | One connection for the whole list, not one per book |
+| POST | `INSERT` | The value order must match the column list. Read `cursor.lastrowid` right after your own insert. |
+| PUT | `UPDATE ... WHERE book_id = ?` | Without the `WHERE`, every row is overwritten |
+| DELETE | `DELETE ... WHERE book_id = ?` | No return value, so the 204 stays |
+
+**The first real proof of persistence:** POST gave book 2, I restarted Uvicorn, and GET
+`/books/2` returned the same book.
+
+## 3. SQL injection, tried on my own code
+
+The author filter was written twice, and both got the same input: `' OR 1=1 --`
+
+| Version | What the database saw | Result |
+|---|---|---|
+| f-string | `WHERE author LIKE '%' OR 1=1 --%'` | All 5 books |
+| `LIKE ?` with a parameter | The input as plain text to search for | `[]` |
+
+In the first version, the quote closed the text early, `OR 1=1` is always true, and `--`
+commented out the rest. In the second, the SQL and the values travel separately, so a
+value is never read as SQL. The same input still returns `[]` with the ORM.
+
+## 4. Filters and paging in SQL
+
+At first Python loaded every row and filtered them. Now the database does it.
+
+**Filters.** Keep two lists, one of conditions and one of values, in the same order. Join
+the conditions with `AND`, and add `WHERE` only if there are any. Only fixed text goes into
+the SQL string.
+
+The `q` search needs parentheses, `(author LIKE ? OR title LIKE ?)`, because `AND` binds
+tighter than `OR`. Without them, `q` would loosen the other filters.
+
+**Paging.** `ORDER BY book_id LIMIT ? OFFSET ?`, with `limit` first and then `skip`.
+
+**Bad values.** SQLite treats a negative `LIMIT` as no limit, and a negative `OFFSET` as 0.
+`Query(ge=0)` on `skip` and `Query(ge=0, le=100)` on `limit` make FastAPI reject them first.
+Defaults only apply when a parameter is missing. Bad values are not reset to them.
+
+| Test | Result |
+|---|---|
+| `author=weir`, `max_price=15` | Book 5 |
+| `q=the`, `min_year=2015` | Book 1 only |
+| No filters | All 5 books |
+| `skip=1`, `limit=2` | Books 2 and 3 |
+| `limit=-1`, `skip=-1`, `limit=101` | 422 each |
+
+## 5. Transactions
+
+In my words: a query goes to a pending state, and becomes persistent only when committed. If
+the script crashes while it is pending, it is thrown away.
+
+| Experiment (`transactions.py`) | What was saved |
+|---|---|
+| Insert A, crash, insert B, commit | Nothing. I predicted one book would survive. |
+| Insert A, **commit**, crash, insert B | Only A |
+| Insert A, crash, `rollback()` in the `except`, then insert C and commit | Only C, with id 1 |
+| The same, using `with conn:` | Only C |
+
+- `commit()` saves everything pending at that moment, not just the first statement.
+- A rollback after a commit cannot undo what was committed.
+- `with conn:` commits if the block succeeds and rolls back if it raises. It does **not**
+  close the connection.
+- After a caught error and a rollback, the connection keeps working.
+
+## 6. Postgres
+
+Postgres 18 runs in Docker as `bbh-postgres`, on `127.0.0.1:5432`. The **image** is the
+template, the **container** is the running server, and the **volume** (`pgdata`) keeps the
+data if the container is deleted. The volume is mounted at `/var/lib/postgresql` inside the
+container. On the host it is under `/var/lib/docker/volumes/pgdata/_data`.
+
+`psql` through `docker exec` needed no password, because it uses a Unix socket inside the
+container. The Python app connects over TCP, so it does.
+
+What changed in the code:
+
+| | SQLite (`sqlite3`) | Postgres (`psycopg`) |
+|---|---|---|
+| Placeholder | `?` | `%s` |
+| Id of a new row | `cursor.lastrowid` | `RETURNING book_id` |
+| Search that ignores case | `LIKE` | `ILIKE` (`LIKE` is case sensitive) |
+| `CREATE TABLE` | Takes effect at once | Pending until `commit()` |
+
+### Connection pooling
+
+At first every request opened and closed its own connection, and a query that raised
+skipped `conn.close()`, which leaked it. A `ConnectionPool` fixed both. At the end of a
+`with pool.connection()` block, the connection goes back to the pool. It commits on success
+and rolls back on an error.
+
+`pool_rollback.py` confirmed it: insert, then raise, and the row was not saved.
+`pg_stat_activity` showed the connections staying open and idle between requests.
+
+The app no longer uses this pool, because SQLAlchemy's engine pools connections itself.
+
+## 7. Migrations
+
+### By hand first
+
+1. `001_create_books.sql` took over creating the table, so the app no longer does it at
+   startup. It worked, but the database kept no record that the file had run.
+2. A `schema_migrations` table added that record. Its primary key is the filename, so the
+   same file cannot be recorded twice.
+3. `migrate.py` ran each unrecorded file in name order, then recorded it. Before the
+   recording was added, it "applied" every file on every run, and `IF NOT EXISTS` hid the
+   problem.
+4. On a new database it failed with `UndefinedTable`, until it created `schema_migrations`
+   itself.
+
+**When one file fails.** A deliberately broken `003` showed why each file needs its own
+commit:
+
+| Commits | After `003` failed |
+|---|---|
+| One for the whole run | `002` was undone too |
+| One after each file and its record | `002` stayed, and `003` left no trace |
+
+**Adding a column.** `ALTER TABLE books ADD COLUMN isbn TEXT` gave old rows `"isbn": null`
+with no change to the app, because the routes used `SELECT *`.
+
+### Then Alembic
+
+Alembic does the same job. Each revision names the one before it in `down_revision`, which
+makes a chain. The database stores its current place in `alembic_version`. An empty
+`alembic_version` means no revision is applied.
+
+| Command | What it does |
+|---|---|
+| `alembic current` | Shows the current revision |
+| `alembic upgrade head` | Applies everything up to the newest revision |
+| `alembic downgrade -1` | Steps back one |
+| `alembic downgrade base` | Steps back to before the first one |
+| `alembic stamp head` | Records the newest revision **without running it** |
+
+- **Adopting the real database:** it already had the tables, so `stamp head` recorded that,
+  and `upgrade head` then did nothing. `migrate.py`, `migrations/` and `schema_migrations`
+  were removed.
+- **A downgrade that lied:** my `downgrade()` built the SQL but never called `op.execute`.
+  Alembic recorded the step back while the column stayed. `stamp head` corrected the record,
+  and the fixed downgrade then removed only `isbn`.
+
+There are three revisions: create `books`, add `isbn`, and make title, author, year and price
+`NOT NULL` (`2fb26a86c250`).
+
+## 8. The ORM (SQLAlchemy)
+
+A class describes the existing table. It is called `BookRow`, to keep it apart from the
+Pydantic `Book`. The log shows the SQL it sends.
+
+| Route | How | What the log showed |
+|---|---|---|
+| GET one | `session.get(BookRow, id)`, which gives `None` if missing | Every column is named, instead of `SELECT *` |
+| POST | Add, then commit. Without the commit, the insert is discarded. | `INSERT ... RETURNING books.book_id`, the same trick as my raw SQL |
+| PUT | Load, assign, commit. There is no update query to write. | An identical second PUT sent **no** `UPDATE`, because nothing had changed |
+| DELETE | Get, delete, commit | 204, then 404 |
+| GET list | `select()` with `where`, `or_`, `ilike`, `order_by`, `limit`, `offset` | One `SELECT`, with the values as parameters |
+
+**N+1 queries.** Calling `serialize_book` for each book in the list would have meant one
+query for the list and one more per book. The dicts are built from the loaded objects
+instead.
+
+### One session per request
+
+GET one was sending two identical `SELECT`s. `require_book` and `serialize_book` each opened
+their own session, and a session only remembers what it loaded itself.
+
+Now `get_session` is a dependency that uses `yield`, and FastAPI calls it once per request.
+`require_book` returns the loaded `BookRow`, and GET, PUT and DELETE work on that same object
+with no second lookup. The `book_id` still comes from the path, because FastAPI reads the
+dependency's own parameters.
+
+## Gotchas
+
+- **Old code still running:** Uvicorn without `--reload` keeps serving the old code after an
+  edit. It once hid a missing `isbn` key.
+- **Missing brackets do nothing:** `conn.commit` and `session.delete` without `()` or
+  arguments call nothing and raise no error.
+- **A bare `except` hid a wrong placeholder,** and would have made the rollback test look
+  like it passed. Print the error.
+- **A cursor is never `None`.** Only `fetchone()` returns `None`, and it must run before
+  `conn.close()`. A fetched row stays usable afterwards.
+- **A `?` inside quotes is just a question mark.** Put the `%` signs in the value, and add no
+  other quotes.
+- **`LIKE` has no `IS` before it.**
+- **Tuples cannot be appended to,** so build the parameters as a list. An empty list is fine
+  when the query has no `?`.
+- **`lastrowid` is 0** when there was no insert (Python 3.14; older docs say `None`).
+- **Relative paths start from the terminal's folder,** not the script's. `bookstore.db` once
+  ended up in `app/`. Start the app from the repo root.
+- **zsh needs quotes:** `pip install "psycopg[binary]"`
+
+## Still open
+
+- **Blocking calls:** the `async def` routes make blocking database calls on the event loop.
+- **Numbers that are too big:** `skip=99999999999999999999` gives a 500, because `skip` has no
+  upper bound. A huge `min_year` or `book_id` has not been tested.
+- **Password in the code:** it is written in `app/main.py` and `alembic.ini`.
+- **`isbn` cannot be set** through POST or PUT yet.
+- **Repeat DELETE:** it gives 404, because `require_book` runs first. Decide whether it should
+  be 204.
+- **The `pg_sleep` experiment** is not done.
+
+---
+
+Polished on 2027-01-02. The original log: `git show d47e4e9:notes/02-persistence.md`
