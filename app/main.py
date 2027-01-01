@@ -3,6 +3,8 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
+from sqlalchemy import create_engine
 
 # Constants
 MIN_STRING_LENGTH = 1
@@ -11,6 +13,25 @@ MAX_BOOK_PRICE = 1000000.0
 MIN_BOOK_PRICE = 0.0
 MIN_PUBLISH_YEAR = 1800
 CONNECTION_STRING = 'host=localhost port=5432 dbname=postgres user=postgres password=bbh-dev'
+DB_URL = 'postgresql+psycopg://postgres:bbh-dev@localhost:5432/postgres'
+
+# A BookRow class for ORM
+class Base(DeclarativeBase):
+    pass
+
+class BookRow(Base):
+    __tablename__ = 'books'
+
+    book_id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column()
+    author: Mapped[str] = mapped_column()
+    year: Mapped[int] = mapped_column()
+    price: Mapped[float] = mapped_column()
+    isbn: Mapped[str | None] = mapped_column()
+
+# Create an engine for the ORM
+# echo=True helps us see server ORM logs
+engine = create_engine(DB_URL, echo=True)
 
 # A pool of PostgreSQL connections to be shared
 pool = ConnectionPool(CONNECTION_STRING)
@@ -19,27 +40,26 @@ app = FastAPI()
 
 # A helper function to help give a standardized response
 def serialize_book(book_id):
-    with pool.connection() as conn:
-        select_book_query = '''
-            SELECT * FROM books
-            WHERE book_id = %s
-        '''
-        cur = conn.cursor(row_factory=dict_row)
-        cur.execute(select_book_query, (book_id,))
-        row = cur.fetchone()
+    with Session(engine) as session:
+        row = session.get(BookRow, book_id)
+
+    if row is None:
+        raise HTTPException(status_code=404, detail='Nothing Returned By Database')
     
-    return row
+    return {
+        'book_id': row.book_id,
+        'title': row.title,
+        'author': row.author,
+        'year': row.year,
+        'price': row.price,
+        'isbn': row.isbn
+    }
 
 # A helper function to raise a 404 if a book doesn't exist in bookstore.db, else return the book_id
 # We will use Depends() on this helper
 def require_book(book_id: int):
-    with pool.connection() as conn:
-        # Try to find the book_id
-        select_query = '''
-            SELECT 1 FROM books
-            WHERE book_id = %s
-        '''
-        row = conn.execute(select_query, (book_id,)).fetchone()
+    with Session(engine) as session:
+        row = session.get(BookRow, book_id)
 
     # If the book doesn't exist, cursor returns None
     if row is None:
