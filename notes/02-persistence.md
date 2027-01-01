@@ -51,3 +51,5 @@
 2027-01-01: migrate.py now creates schema_migrations itself (without it a new database failed with UndefinedTable). On the real database 001 applied once then skipped, and GET /books/1 still returned 200.
 2027-01-01: 002_add_isbn.sql (ALTER TABLE books ADD COLUMN isbn TEXT) applied to the real database. Old rows show "isbn": null with no app change, because the routes use SELECT *. Open: POST and PUT cannot set isbn yet.
 2027-01-01: Broken 003 test on migtest. With one transaction for the whole run, 003 failing also undid 002. With conn.commit() after each file and its record, 002 stayed and 003 left no trace. "with" commits only once, at the end of the block.
+2027-01-01: Alembic 1.20.1 connected to an empty alembictest database. "alembic current" showed no revision and created no table.
+2027-01-01: Open: migrate.py uses Path('migrations'), so run from another folder it finds nothing and says nothing.
