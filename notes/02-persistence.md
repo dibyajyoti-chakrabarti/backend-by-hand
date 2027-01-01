@@ -54,3 +54,5 @@
 2027-01-01: Alembic 1.20.1 connected to an empty alembictest database. "alembic current" showed no revision and created no table.
 2027-01-01: Open: migrate.py uses Path('migrations'), so run from another folder it finds nothing and says nothing.
 2027-01-01: First Alembic revision (books) on alembictest. upgrade head built books and stored the revision ID in alembic_version. downgrade base dropped books and left alembic_version with no rows. head is the newest revision, base is before the first one.
+2027-01-01: First Alembic revision (create books) with raw SQL in op.execute. After upgrade head then downgrade base on alembictest, books was gone and alembic_version remained with no rows. An empty alembic_version means no revision applied.
+2027-01-01: Second revision (isbn). My downgrade() built the SQL but never called op.execute, so Alembic recorded the step back while the column stayed. alembic stamp head fixed the record without running SQL, then downgrade -1 removed only isbn.
