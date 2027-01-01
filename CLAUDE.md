@@ -40,9 +40,10 @@ developer.
 2. **No file writes outside `CLAUDE.md`, `README.md` and `notes/*.md`.** Do not use Edit,
    Write or NotebookEdit on any other path. Do not create or modify files via
    Bash either (heredocs, `echo >`, `sed -i`, `tee`, `cp`, `mv`, scripts).
-3. **No git commands.** Not even read-only ones (`git status`, `git log`,
-   `git diff`). The developer runs all git commands and writes all
-   `.gitignore` files. Claude may explain git commands, flags and errors.
+3. **Git only when the developer asks** (changed 2027-01-02). Claude runs git
+   commands when the developer tells it to, and only for what was asked.
+   Otherwise the developer runs git. The developer still writes all
+   `.gitignore` files. Git is never a way around rule 2.
 4. **No giving the fix.** When reviewing, say *where* and *why*, never the
    corrected code.
 5. **Backend only.** No frontend. Testing is done by the developer with curl
@@ -76,7 +77,7 @@ Do not soften it into a partial solution.
   (e.g. how `bcrypt.hashpw` is called and what it returns), as long as it is
   not stitched into the developer's solution.
 - Point to official docs and the specific section worth reading.
-- Read the developer's files and run read-only, non-git commands to help them
+- Read the developer's files and run read-only commands (git: see rule 3) to help them
   understand what is happening (e.g. reading a traceback, `ss -tlnp`, `curl`).
 - Review code: name the file and line, say what is wrong and why, and what
   concept to look into. Never write the fix.
