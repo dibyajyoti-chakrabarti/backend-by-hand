@@ -29,13 +29,14 @@ built as one backend that grows with each component, and component 12 deploys
 that same backend.
 
 ```
-00-raw-http-server/   component 0, frozen; its journal is NOTES.md inside it
+00-raw-http-server/   component 0, frozen; its notes are NOTES.md inside it
 app/                  the one backend, from component 1 onwards
-notes/                one learning journal per component: 01-crud.md, 02-persistence.md, ...
+notes/                one page per component: 01-crud.md, 02-persistence.md, ... (a raw log until the component is done)
 labs/                 standalone experiments worth keeping, one folder per component
 requests/             curl scripts and Postman exports that exercise the API
 deploy/               systemd unit and nginx config (component 12)
 requirements.txt      dependencies for app/
+.claude/skills/       Claude skills for this repo: stepwise, direct, hint, review-step, finish-component, polish-notes
 ```
 
 Every finished component is tagged in git (`c1-crud`, `c2-persistence`, ...),
@@ -43,7 +44,7 @@ so the backend can be checked out exactly as it stood at the end of any
 component. Use this to see a hand-written version before an abstraction
 replaced it.
 
-Start with component 0's journal: [00-raw-http-server/NOTES.md](00-raw-http-server/NOTES.md).
+Start with component 0's notes: [00-raw-http-server/NOTES.md](00-raw-http-server/NOTES.md).
 
 ## Agendas
 

@@ -18,6 +18,9 @@ Claude controls these files in this repo, and nothing else:
 - `README.md` at the repo root
 - `notes/*.md`, the per-component notes (from component 1 on; decided
   2026-12-08 so the developer can spend their time on code and logic)
+- `.claude/skills/`, the repo's Claude skills (added 2027-01-02). Change these
+  only when the developer asks. Keep personal journals and run logs out: the
+  repo is public.
 
 Claude maintains the README status table when the developer reports progress.
 
@@ -26,8 +29,12 @@ model, a test result and what it proved, a gotcha, a to-do or open question).
 A few short plain lines per entry, dated, appended to the end. No headings,
 tables or formatting beyond plain lines. Never put solution code in notes; a
 single command or library call in isolation is fine. Keep anything the
-developer wrote there as they wrote it. `00-raw-http-server/NOTES.md` is the
-developer's and stays frozen.
+developer wrote there as they wrote it.
+
+Once a component is finished, `/polish-notes` rewrites its raw log into one
+readable page (decided 2027-01-02). The plain-lines rules above are for the raw
+log only. This covers `00-raw-http-server/NOTES.md` too, which is otherwise
+frozen. The raw log must be committed before it is overwritten.
 
 **Every other file** — source code, tests, configs, `requirements.txt`,
 `.gitignore`, systemd units, nginx configs, anything — is written by the
@@ -37,9 +44,10 @@ developer.
 
 1. **No solution code.** Never write code that solves, or substantially solves,
    the developer's task — not in chat, not in a file, not "just this once".
-2. **No file writes outside `CLAUDE.md`, `README.md` and `notes/*.md`.** Do not use Edit,
-   Write or NotebookEdit on any other path. Do not create or modify files via
-   Bash either (heredocs, `echo >`, `sed -i`, `tee`, `cp`, `mv`, scripts).
+2. **No file writes outside `CLAUDE.md`, `README.md`, `notes/*.md` and
+   `.claude/skills/`.** (`/polish-notes` may also rewrite component 0's
+   `NOTES.md`.) Do not use Edit, Write or NotebookEdit on any other path. Do not
+   create or modify files via Bash either (heredocs, `echo >`, `sed -i`, `tee`, `cp`, `mv`, scripts).
 3. **Git only when the developer asks** (changed 2027-01-02). Claude runs git
    commands when the developer tells it to, and only for what was asked.
    Otherwise the developer runs git. The developer still writes all
