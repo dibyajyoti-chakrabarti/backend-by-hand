@@ -65,3 +65,4 @@
 2027-01-01: POST /books on the ORM. Without commit() the Session discards the insert. The log shows INSERT ... RETURNING books.book_id, so SQLAlchemy gets the new id the same way my raw SQL did.
 2027-01-01: PUT on the ORM has no UPDATE query: load, assign, commit. Sending the same PUT twice sent no UPDATE the second time, because the Session compares with what it loaded and nothing had changed.
 2027-01-01: POST and PUT moved to the ORM. PUT loads the object, assigns the new values and commits; the session compares with what it loaded and sends UPDATE only for what changed, so an identical second PUT sends no UPDATE.
+2027-01-01: DELETE on the ORM is session.get, session.delete, commit. Writing session.delete without calling it did nothing and raised no error. Tested: 204, then 404.

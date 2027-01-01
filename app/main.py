@@ -186,9 +186,10 @@ async def put_book(book: Book, book_id: int = Depends(require_book)):
 # DELETE /books/{book_id}
 @app.delete('/books/{book_id}', status_code=204)
 async def delete_book(book_id: int = Depends(require_book)):
-    with pool.connection() as conn:
-        delete_query = '''
-            DELETE FROM books
-            WHERE book_id = %s
-        '''
-        conn.execute(delete_query, (book_id,))
+    with Session(engine) as session:
+        book_to_delete = session.get(BookRow, book_id)
+        if book_to_delete is None:
+            raise HTTPException(status_code=500, detail='Nothing Returned By Database')
+        
+        session.delete(book_to_delete)
+        session.commit()
