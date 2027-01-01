@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select, or_
 
 # Constants
 MIN_STRING_LENGTH = 1
@@ -94,51 +94,34 @@ async def list_books(
         skip: int = Query(default=0, ge=0), # Maps to OFFSET in SQL
         limit: int = Query(default=10, ge=0, le=100), # Maps to LIMIT in SQL
     ):
-    # select_params is the tuple that will fill the ? placeholders in the select_query
-    # where_params will help construct the where query dynamically
-    select_params = []
-    where_params = []
+    # Build the query first
+    query = select(BookRow)
 
-    # Each filter dynamically changes the select_query
     if author is not None:
-        select_params.append(f'%{author}%')
-        where_params.append('author ILIKE %s')
+        query = query.where(BookRow.author.ilike(f'%{author}%'))
     if max_price is not None:
-        select_params.append(max_price)
-        where_params.append('price <= %s')
+        query = query.where(BookRow.price <= max_price)
     if min_year is not None:
-        select_params.append(min_year)
-        where_params.append('year >= %s')
+        query = query.where(BookRow.year >= min_year)
     if q is not None:
-        select_params.extend([f'%{q}%', f'%{q}%'])
-        # Parenthesize this clause because OR will loose its value otherwise
-        where_params.append('( author ILIKE %s OR title ILIKE %s )')
+        query = query.where(or_(BookRow.title.ilike(f'%{q}%'), BookRow.author.ilike(f'%{q}%')))
 
-    select_query = '''
-        SELECT * FROM books
-    '''
-        
-    # Attempt to filter only when there is a filter to work with
-    if where_params:
-        select_query += '\nWHERE '+' AND '.join(where_params)
+    query = query.order_by(BookRow.book_id).limit(limit).offset(skip)
 
-    # Sort the table to ensure consitent delivery of data
-    # Add the limit and skip filters for paging
-    select_query += '''
-        ORDER BY book_id
-        LIMIT %s OFFSET %s
-    '''
-    select_params.extend([limit, skip])
+    # Now SELECT with the correct query
+    with Session(engine) as session:
+        books = session.scalars(query).all()
 
-    # At this point, we have the complete select_query
-    with pool.connection() as conn:
-        # Execute the select_query and supply select_params to it
-        cur = conn.cursor(row_factory=dict_row)
-        cur.execute(select_query, tuple(select_params))
-        rows = cur.fetchall()
-
-    response = [row for row in rows]
-    return response
+    # If you were to return the following, you would be running into a N+1 query problem
+    # return [serialize_book(book.book_id) for book in books]
+    return [{
+        'book_id': book.book_id,
+        'title': book.title,
+        'author': book.author,
+        'year': book.year,
+        'price': book.price,
+        'isbn': book.isbn
+    } for book in books]
 
 # GET /books/{book_id}
 @app.get('/books/{book_id}')

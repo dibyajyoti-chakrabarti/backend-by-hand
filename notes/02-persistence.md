@@ -66,3 +66,4 @@
 2027-01-01: PUT on the ORM has no UPDATE query: load, assign, commit. Sending the same PUT twice sent no UPDATE the second time, because the Session compares with what it loaded and nothing had changed.
 2027-01-01: POST and PUT moved to the ORM. PUT loads the object, assigns the new values and commits; the session compares with what it loaded and sends UPDATE only for what changed, so an identical second PUT sends no UPDATE.
 2027-01-01: DELETE on the ORM is session.get, session.delete, commit. Writing session.delete without calling it did nothing and raised no error. Tested: 204, then 404.
+2027-01-01: List route on the ORM with select() and chained where(). Passing a BookRow to serialize_book failed, and calling it per book would have been N+1 queries, so the dicts are built from the loaded objects (one SELECT). Values appear only as parameters in the log, and the injection string returned [].

@@ -8,7 +8,7 @@ to an EC2 VM behind nginx and systemd.
 |---|-----------|-----------------|--------|
 | 0 | Raw HTTP server | What a request and response actually are, in bytes, with no framework | ✅ |
 | 1 | CRUD API (in-memory) | Routing, HTTP methods, status codes, hand-written validation, then Pydantic | ✅ |
-| 2 | Persistence | Connections, raw SQL (SQLite → Postgres), migrations, then an ORM | 🟨 |
+| 2 | Persistence | Connections, raw SQL (SQLite → Postgres), migrations, then an ORM | ✅ |
 | 3 | Auth | Password hashing, sessions vs JWT, token expiry | ⬜ |
 | 4 | Authorization | Roles, permissions, ownership checks | ⬜ |
 | 5 | File uploads | Multipart encoding, storage, size and type limits | ⬜ |
@@ -79,7 +79,7 @@ curl GET and POST requests on different paths correctly, with no restart.
 3. ✅ Transactions: commit, rollback, and what a crash mid-write leaves behind.
 4. ✅ Move to Postgres: drivers, connection strings, connection pooling.
 5. ✅ Hand-written migration files, then Alembic.
-6. ⬜ Rewrite the same queries with an ORM and read the SQL it emits.
+6. ✅ Rewrite the same queries with an ORM and read the SQL it emits.
 
 ### 3. Auth
 
