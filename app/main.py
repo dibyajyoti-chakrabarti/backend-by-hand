@@ -150,23 +150,19 @@ async def get_book(book_id: int = Depends(require_book)):
 # It automatically- parses, checks for JSON object, validates and catches any exceptions
 @app.post('/books', status_code=201)
 async def post_book(book: Book):
-    with pool.connection() as conn:
-        # RETURNING can help us get back the book_id which was just set by the DB for the new entry
-        insert_query = '''
-            INSERT INTO books (
-                title, author, year, price
-            )
-            VALUES (
-                %s, %s, %s, %s
-            )
-            RETURNING book_id
-        '''
-        book_dict = book.model_dump()
-        inserted_row = conn.execute(insert_query, (book_dict['title'], book_dict['author'], book_dict['year'], book_dict['price'],)).fetchone()
+    book_dict = book.model_dump()
+    with Session(engine) as session:
+        new_book = BookRow(
+            title = book_dict['title'],
+            author = book_dict['author'],
+            year = book_dict['year'], 
+            price = book_dict['price']
+        )
+        session.add(new_book)
+        session.commit()
+        new_id = new_book.book_id
 
-    if inserted_row is None:
-        raise HTTPException(status_code=500, detail='Nothing Returned By Database')
-    return serialize_book(inserted_row[0])
+    return serialize_book(new_id)
 
 # PUT /books/{book_id}
 @app.put('/books/{book_id}')
